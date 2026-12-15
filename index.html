@@ -7,21 +7,25 @@
   <meta name="description" content="以臺北市六份歷史資料，按行政區、期間和案類檢視案件分布，匯出彙整報表。">
   <title>臺北市案件分布｜歷史資料探索</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="./course-shell.css">
   <script defer src="vendor/d3.v5.16.0.min.js" integrity="sha256-Xb6SSzhH3wEPC4Vy3W70Lqh9Y3Du/3KxPqI2JHQSpTw="></script>
   <script type="module" src="main.js"></script>
 </head>
-<body>
-  <main>
-    <nav class="course-nav" aria-label="資料視覺化作品集">
-      <span>資料視覺化作品集</span>
-      <a href="./" aria-current="page">臺北市案件分布</a>
-      <a href="./labs/nba-explorer/">NBA 球員探索</a>
-    </nav>
-    <header>
+<body class="dv-page">
+  <a class="dv-skip" href="#course-content">跳到作品</a>
+  <!-- course-navigation:start -->
+  <header class="dv-masthead"><div class="dv-shell dv-bar">
+    <a class="dv-brand" href="./"><span class="dv-mark" aria-hidden="true"></span><span><strong>資料視覺化作品集</strong><small>DATA VISUALIZATION LABS</small></span></a>
+    <nav class="dv-tabs" aria-label="資料視覺化作品集"><a href="./" aria-current="page">臺北本機模式</a><a href="./labs/nba-explorer/">NBA 球員探索</a></nav>
+  </div></header>
+  <!-- course-navigation:end -->
+  <main class="dv-shell dv-main" id="course-content" tabindex="-1">
+    <header class="dv-intro">
       <div>
-        <p class="eyebrow"><span aria-hidden="true"></span> TAIPEI　/　歷史資料圖集</p>
+        <p class="dv-kicker">02 / TAIPEI · 歷史資料圖集</p>
         <h1>臺北市案件分布</h1>
-        <p class="muted" id="coverage">歷史資料探索</p>
+        <p class="dv-lede" id="coverage">歷史資料探索</p>
+        <p class="dv-source dv-published">真實公開月報 · 只顯示達門檻的彙整資料</p>
       </div>
       <div class="tools">
         <a href="#notes">如何解讀</a>

@@ -13,12 +13,6 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body, h1, h2, p, fieldset { margin: 0; }
-body { border-top: 5px solid #16364c; }
-main { max-width: 1480px; padding: 28px clamp(18px, 3vw, 54px); margin: auto; }
-.course-nav {display:flex;align-items:center;flex-wrap:wrap;gap:.15rem .9rem;padding-bottom:.7rem;margin-bottom:1rem;border-bottom:1px solid var(--line);font-size:.88rem}
-.course-nav span {font-weight:750;color:var(--ink)}
-.course-nav a {display:inline-flex;align-items:center;min-height:44px}
-.course-nav a[aria-current] {color:var(--ink);text-decoration:none;font-weight:700}
 header, .panel-title, .map-detail, .tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1.22; margin: 5px 0; letter-spacing: .025em; }
 h2 { font-size: 1.16rem; letter-spacing: .025em; }
@@ -153,7 +147,6 @@ footer p { margin-top: 6px; }
   .ranking button { min-height: 44px; }
 }
 @media (max-width: 740px) {
-  main { padding: 17px 13px; }
   header { align-items: start; flex-direction: column; }
   .tools { width: 100%; }
   .panel, fieldset { padding: 13px; }
@@ -200,7 +193,7 @@ footer p { margin-top: 6px; }
   .legend [data-empty]::after { content: none; }
 }
 /* The public release has no daily or two-hour observations. */
-.release-note { margin-top: 18px; padding: 10px 14px; color: #244e59; background: #e2f0ec; font-size: .88rem; border-left: 4px solid var(--teal); }
+.release-note { margin-top: 2px; padding: 8px 12px; color: #244e59; background: #e2f0ec; font-size: .86rem; border-left: 3px solid var(--teal); border-radius: 0 6px 6px 0; }
 .release-note:not([hidden]) + fieldset { margin-top: 12px; }
 #calendar { min-width: 850px; margin-top: 15px; }
 #calendar td { padding: 0; color: var(--muted); }

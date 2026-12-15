@@ -49,6 +49,23 @@ test('Pages: only disjoint monthly cells >=5 and district boundaries, never true
   assert.match(lab, /src="\.\.\/\.\.\/vendor\/d3\.v5\.16\.0\.min\.js"/);
   assert.match(read('index.html'), /href="\.\/labs\/nba-explorer\/"/);
 
+  const framelinks = [
+    ['index.html', './original-course.css', './', './monthly/', './labs/nba-explorer/'],
+    ['monthly/index.html', '../original-course.css', '../', './', '../labs/nba-explorer/'],
+    ['labs/nba-explorer/index.html', '../../original-course.css', '../../', '../../monthly/', './'],
+  ];
+  for (const [path, css, ...links] of framelinks) {
+    const page = read(path);
+    const nav = page.match(/<nav class="dv-tabs"[^>]*>(.*?)<\/nav>/)?.[1];
+    assert.ok(page.includes('href="' + css + '"') && nav, path);
+    assert.deepEqual(Array.from(nav.matchAll(/href="([^"]+)"/g), match => match[1]), links, path);
+    assert.equal((nav.match(/aria-current="page"/g) || []).length, 1);
+  }
+  const getSvg = html => html.match(/<svg width="2048" height="2048">[\s\S]*?<\/svg>/)?.[0];
+  assert.equal(getSvg(read('index.html')), getSvg(readFileSync(new URL('course-originals/taipei-final/index.html', root), 'utf8')));
+  assert.match(read('index.html'), /aria-label="原版圖表，可左右捲動" tabindex="0"/);
+
+
   assert.match(read('monthly/index.html'), /<html [^>]*data-summary>/);
   for (const file of ['vendor/d3.v5.16.0.min.js', 'vendor/d3-v5.16.0.LICENSE.txt']) {
     assert.deepEqual(readFileSync(join(dest, file)), readFileSync(new URL(file, root)));

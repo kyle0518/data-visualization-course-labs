@@ -56,7 +56,7 @@ def check_original(browser, url, reference_url, screenshots):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(url) else route.abort())
     page.goto(url)
-    expect(page.locator(".legacy-course")).to_contain_text("合成示例")
+    expect(page.locator(".dv-source")).to_contain_text("合成示例")
     chart_ready(page)
     assert page.evaluate("window.d3.version") == "5.16.0"
     reference = browser.new_page(viewport={"width":1920, "height":1280})
@@ -83,7 +83,7 @@ def check_original(browser, url, reference_url, screenshots):
     year = page.locator("#selectYearButton")
     case = page.locator("#selectCaseButton")
     year.select_option("106")
-    page.wait_for_function("yearOpt === '106'")
+    page.wait_for_function("() => yearOpt === '106'")
     hover_area(page, "大安區")
     page.mouse.move(450,25)
     cell = page.locator(CELL)
@@ -157,14 +157,22 @@ def check_fail_closed_and_mobile(browser, url, screenshots):
     page.unroute("**/fixture-transport.js")
     page.reload()
     chart_ready(page)
-    scope = page.evaluate("({screen:innerWidth, scene:document.documentElement.scrollWidth})")
-    assert scope["screen"] == 390 and scope["scene"] >= 2048
+    scope = page.evaluate("""({screen:innerWidth, page:document.documentElement.scrollWidth,
+        scene:document.querySelector('.dv-canvas').scrollWidth,
+        intrinsic:Number(document.querySelector('.dv-canvas svg').getAttribute('width'))})""")
+    assert scope["screen"] == 390 and scope["page"] <= 390 and scope["scene"] >= 2048 and scope["intrinsic"] == 2048
+    viewport = page.get_by_role("region", name="原版圖表，可左右捲動")
+    expect(page.get_by_text("可左右滑動查看完整圖表", exact=True)).to_be_visible()
+    viewport.focus()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("() => document.querySelector('.dv-canvas').scrollLeft > 0")
+    page.evaluate("document.querySelector('.dv-canvas').scrollLeft = 0")
     if screenshots:
         page.screenshot(path=screenshots/"original-synthetic-390.png")
     page.get_by_role("link", name="真實公開月報").click()
     expect(page.locator("#total")).to_have_text("3,948")
     page.close()
-    print("Missing fixture fails closed; original is intentionally wide on mobile while monthly remains reachable.")
+    print("Missing fixture fails closed; the original 2048px chart scrolls inside the mobile frame and monthly remains reachable.")
 
 
 if __name__ == "__main__":

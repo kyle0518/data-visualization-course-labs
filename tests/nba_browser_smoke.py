@@ -61,11 +61,30 @@ def check(browser, url, w, h, snapshots):
     page.on("request", lambda request: requests.append(request.url))
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(url) else route.abort())
+    def course_frame(active):
+        nav = page.get_by_role("navigation", name="資料視覺化作品集")
+        assert nav.get_by_role("link").count() == 3
+        selected = nav.get_by_role("link", name=active, exact=True)
+        expect(selected).to_have_attribute("aria-current", "page")
+        assert nav.locator('a').evaluate_all(
+            "nodes => nodes.every(link => link.getBoundingClientRect().height >= 44)")
+        return page.evaluate("""() => {
+          const masthead = document.querySelector('.dv-masthead');
+          const heading = document.querySelector('.dv-intro h1');
+          return [masthead.getBoundingClientRect().height, getComputedStyle(masthead).backgroundColor,
+            getComputedStyle(heading).fontSize, getComputedStyle(heading).fontFamily];
+        }""")
+
     page.goto(url)
-    expect(page.locator(".legacy-course")).to_contain_text("合成示例")
+    expect(page.locator(".dv-source")).to_contain_text("合成示例")
+    frame = course_frame("原版期末專題")
+    if mobile:
+        expect(page.get_by_text("可左右滑動查看完整圖表", exact=True)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     expect(page.locator("#map path")).to_have_count(12)
     page.get_by_role("link", name="真實公開月報").click()
     assert page.url == url + "monthly/"
+    assert course_frame("真實公開月報") == frame
     expect(page.locator("#total")).to_have_text("3,948")
     page.locator("#selectYearButton").select_option("2018")
     expect(page.locator("#total")).to_have_text("959")
@@ -79,6 +98,7 @@ def check(browser, url, w, h, snapshots):
         assert page.request.get(url + quote(raw)).status == 404, raw
     page.get_by_role("link", name="NBA 球員探索").click()
     assert page.url == url + "labs/nba-explorer/"
+    assert course_frame("NBA 球員探索") == frame
     expect(page.locator("#match-count")).to_have_text("9 / 9")
     expect(page.locator("#source-badge")).to_contain_text("非 NBA 真實統計")
     assert page.evaluate("d3.version") == "5.16.0"
@@ -154,6 +174,15 @@ def check(browser, url, w, h, snapshots):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     csv_requests = [u for u in requests if u.endswith(".csv")]
     assert csv_requests == [url + "labs/nba-explorer/sample.csv"], csv_requests
+    # The first half of the journey covers Taipei original → monthly → NBA.
+    # Exercise the other four directional links as real browser navigations.
+    for label, suffix in [
+        ("原版期末專題", ""), ("NBA 球員探索", "labs/nba-explorer/"),
+        ("真實公開月報", "monthly/"), ("原版期末專題", ""),
+    ]:
+        page.get_by_role("navigation", name="資料視覺化作品集").get_by_role("link", name=label).click()
+        assert page.url == url + suffix
+        assert course_frame(label) == frame
     assert not errors, errors
     page.close()
     print(f"{w}x{h}: linked NBA brush/ranges and Taipei 959→98→39; no raw paths or CSV uploads",flush=True)

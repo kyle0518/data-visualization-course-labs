@@ -3,6 +3,7 @@ import {copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFil
 import {join, resolve} from 'node:path';
 import {categories, districts, fromSnapshot, threshold, prepare, sources} from './data.mjs';
 import {safeOriginalBoundaries, writeOriginal} from './build-original-preview.mjs';
+import {replaceCourseMasthead} from './course-shell.mjs';
 
 const read = name => readFileSync(name, 'utf8');
 const output = process.argv[2] || 'dist';
@@ -26,9 +27,9 @@ const publicData = fromSnapshot(snapshot);
 // Root is the historical renderer with synthetic records; the real Taipei
 // explorer uses exactly the same disjoint thresholded cells as before.
 const monthly = join(output, 'monthly');
-const html = read('index.html').replace('<html lang="zh-Hant">', '<html lang="zh-Hant" data-summary>')
-  .replace('href="./" aria-current="page"', 'href="../">原版期末專題</a>\n      <a href="./" aria-current="page"')
-  .replace('href="./labs/nba-explorer/"', 'href="../labs/nba-explorer/"')
+const html = replaceCourseMasthead(read('index.html'), 'monthly')
+  .replace('<html lang="zh-Hant">', '<html lang="zh-Hant" data-summary>')
+  .replace('href="./course-shell.css"', 'href="../original-course.css"')
   .replaceAll('"vendor/', '"../vendor/');
 if (!html.includes(' data-summary>') || !html.includes('../vendor/d3.v5.16.0.min.js')) {
   throw Error('Could not select the aggregate data source or shared D3 bundle');
@@ -53,7 +54,14 @@ for (const name of ['index.html', 'style.css', 'app.mjs', 'model.mjs', 'sample.c
   if (!lstatSync(source).isFile() || realpathSync(source) !== resolve(source)) {
     throw Error('Lab source must be a regular in-repository file: ' + source);
   }
-  copyFileSync(source, join(output, source));
+  if (name === 'index.html') {
+    const page = replaceCourseMasthead(read(source), 'nba')
+      .replace('href="../../course-shell.css"', 'href="../../original-course.css"');
+    if (!page.includes('href="../../original-course.css"')) throw Error('Missing shared NBA frame');
+    writeFileSync(join(output, source), page);
+  } else {
+    copyFileSync(source, join(output, source));
+  }
 }
 
 console.log(output + ': ' + publicData.count + ' published counts in ' + groups.length

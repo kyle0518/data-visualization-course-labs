@@ -7,24 +7,25 @@
   <meta name="description" content="用 D3 練習散佈圖、分布圖與交叉篩選。預設九筆虛構球員資料，不是 NBA 真實數據。">
   <title>NBA 球員視覺探索｜資料視覺化作品集</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="../../course-shell.css">
   <script defer src="../../vendor/d3.v5.16.0.min.js" integrity="sha256-Xb6SSzhH3wEPC4Vy3W70Lqh9Y3Du/3KxPqI2JHQSpTw="></script>
   <script type="module" src="./app.mjs"></script>
 </head>
-<body>
-  <a class="skip" href="#content">跳到圖表</a>
-  <header class="top">
-    <nav class="wrap" aria-label="資料視覺化作品">
-      <a class="brand" href="../../"><span aria-hidden="true"></span> 資料視覺化作品集</a>
-      <div><a href="../../">原版期末專題</a><a href="../../monthly/">真實公開月報</a><a href="./" aria-current="page">NBA 球員探索</a></div>
-    </nav>
-  </header>
-  <main class="wrap" id="content" tabindex="-1">
-    <header class="intro">
-      <p class="eyebrow">D3 LAB 01 + 02 <span>連動視覺化</span></p>
+<body class="dv-page">
+  <a class="dv-skip" href="#course-content">跳到作品</a>
+  <!-- course-navigation:start -->
+  <header class="dv-masthead"><div class="dv-shell dv-bar">
+    <a class="dv-brand" href="../../"><span class="dv-mark" aria-hidden="true"></span><span><strong>資料視覺化作品集</strong><small>DATA VISUALIZATION LABS</small></span></a>
+    <nav class="dv-tabs" aria-label="資料視覺化作品集"><a href="../../">臺北本機模式</a><a href="./" aria-current="page">NBA 球員探索</a></nav>
+  </div></header>
+  <!-- course-navigation:end -->
+  <main class="dv-shell dv-main" id="course-content" tabindex="-1">
+    <header class="dv-intro"><div>
+      <p class="dv-kicker">03 / NBA · 作業 01 + 02</p>
       <h1>NBA 球員視覺探索</h1>
-      <p class="lede">圈選散佈圖中的球員，看看得分、籃板、助攻與球隊分布如何一起改變。</p>
-      <p id="source-badge" class="badge">合成資料 · 9 位虛構球員，非 NBA 真實統計</p>
-    </header>
+      <p class="dv-lede">圈選散佈圖中的球員，看看得分、籃板、助攻與球隊分布如何一起改變。</p>
+      <p id="source-badge" class="dv-source">合成資料 · 9 位虛構球員，非 NBA 真實統計</p>
+    </div></header>
     <p class="notice" id="loading" role="status">正在讀取練習資料…</p>
     <noscript><p class="notice">請啟用 JavaScript，並透過 HTTP 伺服器開啟本頁。</p></noscript>
     <section id="app" hidden aria-label="互動探索">

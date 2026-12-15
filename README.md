@@ -1,6 +1,43 @@
-# 臺北市案件分布 · Taipei incident explorer
+# 資料視覺化作品集 · Data Visualization Course Labs
 
-**[Live Demo →](https://kyle0518.github.io/Visual-Analysis-Application-for-Criminals-in-Taipei/)** · 公開月報，只加總達到展示門檻的件數。
+原版期末、真實公開月報和 NBA lab 共用 D3.js 5.16.0，但資料與篩選互不相通。
+
+**[原版臺北期末作品 →](https://kyle0518.github.io/data-visualization-course-labs/)** · 原作圖表與互動，全部使用合成示例。
+
+**[真實公開月報 →](https://kyle0518.github.io/data-visualization-course-labs/monthly/)** · 只加總達公開門檻的歷史件數。
+
+**[NBA 球員探索 →](https://kyle0518.github.io/data-visualization-course-labs/labs/nba-explorer/)** · HW1 + HW2 合成資料練習。
+
+## 臺北市特定犯罪資料視覺化｜原版期末作品
+
+保留原作的地圖、兩張時段熱圖、案類長條與時段折線。原版展示中的案件全部是合成示例，不是臺北市的實際案件。公開展示只修正跨午夜分箱、年份和案類不同步、缺資料中斷這三項，不改圖表版面或滑鼠連動。
+
+- 選年份更新畫面。把滑鼠移到行政區，下方兩圖切到該區；移開回到該年全市。
+- 「調整案件類型」只會更新「地區對時段關聯性」熱圖。
+- 原作 SVG 固定為 2048 px 寬，較窄畫面需左右滑動。
+
+[原始碼與獨立預覽](course-originals/taipei-final/README.md)保留歷史公開版本；[原作問題與改進建議](docs/taipei-final-review.md)分開記錄可重現的限制。公開根目錄不載入原始案件檔，沒有用月報推算合成時段。需要真實公開件數時，切換到「真實公開月報」。
+
+## NBA 球員探索｜HW1 + HW2
+
+使用下方同一套建置命令，開啟[本機 NBA lab](http://127.0.0.1:8000/labs/nba-explorer/)。預設 **9 位虛構球員**，不含 NBA 真實統計。
+
+1. 將座標切到「身高 × 得分」。在散佈圖拖曳框選，或打開「輸入精確範圍」，套用身高 **190–205 cm**、場均得分 **17–23**，會得到 **G02、F01、F02**。
+2. 選「F 前鋒」，只剩 **F01、F02**，場均得分平均 **20**；再於得分分布施加 **20–23**，只剩 **F02**。把位置改為 C 中鋒會得到空集合；清除條件可回到 9 位。
+3. 滑鼠移到符號、或按球員名稱看詳情。選取球隊或拖曳任一分布圖，都會和既有條件取交集。灰色長條顯示全集，實色是選取；切換散佈圖座標時只清除其矩形選取。
+
+保留 HW1 的散佈圖、六項分布與球隊分組，以及 HW2 的平面圈選、直方圖範圍與跨圖連動。色彩和形狀表示得分、籃板、助攻中，哪一項相對於目前載入資料的最大值較高；符號大小隨三項正規化值加總。預設「降維示意」使用預填座標，不會訓練 UMAP。球隊點位是虛構示意，沒有原作 NBA 表格、真實隊址或美國邊界檔。
+
+可[下載合成 CSV](labs/nba-explorer/sample.csv)作為模板，再用頁面上的檔案選擇器讀取 UTF-8 CSV（最多 1,000 列、512 KiB）。檔案不傳送、不寫入瀏覽器儲存，重新整理即還原範例。欄位需保留以下名稱，順序可不同：
+
+| 欄位 | 格式 |
+| --- | --- |
+| id、position、team | ID 不重複；位置為 G / F / C；team 為分組名稱 |
+| height_cm、pts、reb、ast | 身高（cm）、場均得分／籃板／助攻，使用數字 |
+| age、gp、draft_number | 年齡、出賽場次、選秀順位，使用整數；0 代表未選中 |
+| umapX、umapY | 預先算好或自備的二維數值座標 |
+
+## 臺北市案件分布｜真實公開月報與本機分析
 
 Explore historical Taipei incident counts by district, category and time. The public build publishes thresholded monthly aggregates; the local version supports daily filters and two-hour charts.
 
@@ -8,7 +45,7 @@ Explore historical Taipei incident counts by district, category and time. The pu
 
 | 用途 | 篩選與圖表 | 匯出 |
 | --- | --- | --- |
-| 公開展示版（`dist/`） | 月份、行政區、案類；年度可展開為月份，月曆顯示通過公開門檻的合計 | 只包含已公開件數的分區月報 |
+| 公開月報（`dist/monthly/`） | 月份、行政區、案類；年度可展開為月份，月曆顯示通過公開門檻的合計 | 只包含已公開件數的分區月報 |
 | 本機完整模式（專案根目錄） | 起訖日、行政區、案類；另有兩小時折線圖及「行政區 × 時段」「案類 × 時段」熱圖 | 含時段與未分類的分區報表 |
 
 **兩種模式的數字不可直接比較。** 展示版先將資料依「月份 × 行政區 × 案類」分組，只保留至少 5 件的組合。所有合計都由保留的組合重新計算，不提供隱匿前的總計。畫面上的「—」代表沒有資料或未達門檻，不能解讀成零件。
@@ -29,11 +66,11 @@ node build-pages.mjs
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-打開[公開版預覽](http://127.0.0.1:8000/)。這份快照有 **570 個可公開組合，合計 3,948 件**，最早與最晚的公開月份為 2015-01 至 2022-10。
+打開[公開版預覽](http://127.0.0.1:8000/monthly/)。（本機網站根目錄是用合成案例還原的原版。）這份快照有 **570 個可公開組合，合計 3,948 件**，最早與最晚的公開月份為 2015-01 至 2022-10。
 
 1. 選 2018 年，公開合計為 **959 件**。
 2. 點「自行車竊盜」，全市公開值為 **98 件**。
-3. 選「大安區」，結果為 **39 件**，占上一步公開值的 **39.8%**。可直接[開啟本機預覽範例](http://127.0.0.1:8000/?from=2018-01&to=2018-12&type=自行車竊盜&district=大安區)。
+3. 選「大安區」，結果為 **39 件**，占上一步公開值的 **39.8%**。可直接[開啟本機預覽範例](http://127.0.0.1:8000/monthly/?from=2018-01&to=2018-12&type=自行車竊盜&district=大安區)。
 4. 「下載公開月報 CSV」會匯出起月、迄月、案類、行政區及已公開件數。省略沒有可公開值的行政區，不提供逐日、時段或個案資料。
 
 展示版網址參數 `from`、`to` 使用 `YYYY-MM`，包含首尾月份；`type`、`district` 使用下表所列原文。瀏覽器不支援月份選擇器時，可直接輸入月份。
@@ -86,8 +123,7 @@ CSV 使用含 BOM 的 UTF-8。欄位為起日、迄日、案類、行政區、�
 
 ## 安全發佈與公開範圍
 
-[建置程式](build-pages.mjs)建立全新的 `dist/`，既有目錄不覆寫；要另建預覽可執行 `node build-pages.mjs preview`。公開版只包含 `index.html`、`styles.css`、`main.js`、`aggregate.mjs`、只保留區名與區界多邊形的 `Taipei.json`、`summary.json`，以及 `vendor/` 內的 D3 瀏覽器檔和授權文字。不打包原始 CSV、本機讀取器、地址、個案編號或案件座標。
-
+[建置程式](build-pages.mjs)只建立新的 `dist/`，不覆寫既有目錄。根目錄發佈由歷史程式衍生的維護版本、地區界與合成示例；`monthly/` 發佈和原公開版相同的區界、彙整邏輯及 `summary.json`；`labs/nba-explorer/` 只含明列的靜態檔與合成範例。三頁共用同一份固定版本的 D3.js。不打包原始案件 CSV、本機讀取器、地址、個案編號、案件座標或課堂原始 NBA 檔案。
 - `summary.json` 採第 2 版格式，固定最低門檻 5。每列只有 `[YYYYMM, 案類代碼, 行政區代碼, 達門檻件數]`；不包含日、時段、低於門檻的件數、原始總計或其他可能補回隱匿值的交叉表。
 - 月報載入失敗、版本不正確或低於門檻時會顯示錯誤，不會改抓原始 CSV。沒有可公開值時停用下載。
 - 這是降低揭露程度的做法，不是正式匿名化保證。公開 Git 儲存庫既有原始資料與歷史並未因此移除。請勿比對或推測特定個案。
@@ -112,10 +148,12 @@ node --test tests/*.test.mjs
 python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 tests/browser_smoke.py
-# 已建置 dist/ 時，測試展示版並確認瀏覽器未請求 CSV
+# 已建置 dist/ 時，測試臺北公版並確認沒有請求案件 CSV
 python3 tests/browser_smoke.py --dist
+python3 tests/original_final_smoke.py
+python3 tests/nba_browser_smoke.py
 ```
 
-已安裝 Chromium 時可用 `CHROMIUM_PATH` 指定執行檔。若要擴充資料，先更新 [data.mjs](data.mjs) 的檔名清單，確認欄位有「發生日期、案類、發生地點、發生時段」。提交變更時請附來源與涵蓋日期，並以獨立統計更新測試基準；每個篩選組合的分區、年份與月份加總都應與對應模式的總件數一致。本機完整模式另驗證時段合計。
+展示測試從 `/data-visualization-course-labs/` 子路徑驗證三個頁面、D3 連動、手機操作和排除路徑的 404。原版測試另比對正常啟動時的整份 SVG，驗證跨日、切年與空行政區。已安裝 Chromium 時可用 `CHROMIUM_PATH` 指定執行檔。若要擴充資料，先更新 [data.mjs](data.mjs) 的檔名清單，確認欄位有「發生日期、案類、發生地點、發生時段」。提交變更時請附來源與涵蓋日期，並以獨立統計更新測試基準；每個篩選組合的分區、年份與月份加總都應與對應模式的總件數一致。本機完整模式另驗證時段合計。
 
 專案根目錄目前沒有整體授權檔；資料來源與適用條款請以原提供機關為準。

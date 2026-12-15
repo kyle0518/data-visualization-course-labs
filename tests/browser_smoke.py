@@ -27,9 +27,10 @@ def smoke(browser, url, width, height):
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     page.on("pageerror", lambda error: errors.append(str(error)))
+    public = url.endswith("/dist/monthly/")
+    scope = url.removesuffix("monthly/") if public else url
     page.route("**/*", lambda route: route.continue_()
-               if route.request.url.startswith(url) else route.abort())
-    public = url.endswith("/dist/")
+               if route.request.url.startswith(scope) else route.abort())
     page.goto(url)
     total = page.locator("#total")
     year = page.locator("#selectYearButton")
@@ -38,7 +39,7 @@ def smoke(browser, url, width, height):
     export = page.locator("#export")
     expect(total).to_have_text("3,948" if public else "8,773")
     assert page.evaluate("window.d3.version") == "5.16.0"
-    assert url + "vendor/d3.v5.16.0.min.js" in requests
+    assert scope + "vendor/d3.v5.16.0.min.js" in requests
     expect(page.locator("#map .district-shapes path")).to_have_count(12)
     assert page.locator("#map .district-shapes path").evaluate_all('''paths => paths.every(p => {
         const {x,y,width,height} = p.getBBox();
@@ -63,7 +64,7 @@ def smoke(browser, url, width, height):
         expect(page.locator("#quality")).to_contain_text("8,774")
         expect(page.locator("#timePanel")).to_be_visible()
         expect(page.locator("#monthlyPanel")).to_be_hidden()
-    if url.endswith("/dist/"):
+    if public:
         assert url + "summary.json" in requests
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     if os.getenv("SCREENSHOT_DIR"):
@@ -196,15 +197,16 @@ if __name__ == "__main__":
     parser.add_argument("--dist", action="store_true", help="verify the address-free Pages build")
     static = parser.parse_args().dist
     if static:
-        assert (ROOT / "dist/index.html").is_file(), "run node build-pages.mjs first"
+        assert (ROOT / "dist/monthly/index.html").is_file(), "run node build-pages.mjs first"
     handler = partial(QuietHandler, directory=ROOT)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as p:
         Thread(target=server.serve_forever, daemon=True).start()
-        browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),
+            args=["--disable-gpu", "--renderer-process-limit=1", "--disable-background-networking"])
         try:
             for size in [(1240, 920), (390, 844), (320, 720)]:
                 url = f"http://127.0.0.1:{server.server_port}/"
-                smoke(browser, url + ("dist/" if static else ""), *size)
+                smoke(browser, url + ("dist/monthly/" if static else ""), *size)
         finally:
             browser.close()
             server.shutdown()

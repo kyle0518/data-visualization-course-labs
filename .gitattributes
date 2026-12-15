@@ -1,0 +1,3 @@
+# Historical renderer snapshots intentionally retain original CRLF and spacing.
+course-originals/taipei-final/index.html -text -whitespace
+course-originals/taipei-final/main.js -text -whitespace

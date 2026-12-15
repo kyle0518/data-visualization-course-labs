@@ -1,7 +1,8 @@
 // A Pages artifact contains counts, not the address-level input files.
-import {copyFileSync, lstatSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {join, resolve} from 'node:path';
 import {categories, districts, fromSnapshot, threshold, prepare, sources} from './data.mjs';
+import {safeOriginalBoundaries, writeOriginal} from './build-original-preview.mjs';
 
 const read = name => readFileSync(name, 'utf8');
 const output = process.argv[2] || 'dist';
@@ -22,35 +23,38 @@ const groups = [...grouped.values()].filter(g => g[3] >= threshold)
 const snapshot = {version: 2, minimum: threshold, groups};
 const publicData = fromSnapshot(snapshot);
 
-// Publish only district polygons and the name required by the map.
-const features = JSON.parse(read('Taipei.json')).features.map(({properties, geometry}) => {
-  const name = properties.TNAME;
-  if (!districts.includes(name) || geometry.type !== 'Polygon') throw Error('Unexpected boundary');
-  const coordinates = geometry.coordinates.map(ring => ring.map(([x, y]) => {
-    if (![x, y].every(Number.isFinite)) throw Error('Invalid polygon');
-    return [x, y];
-  }));
-  return {type: 'Feature', properties: {TNAME: name}, geometry: {type: 'Polygon', coordinates}};
-});
-if (features.length !== districts.length || new Set(features.map(f => f.properties.TNAME)).size !== districts.length) {
-  throw Error('Incomplete district map');
+// Root is the historical renderer with synthetic records; the real Taipei
+// explorer uses exactly the same disjoint thresholded cells as before.
+const monthly = join(output, 'monthly');
+const html = read('index.html').replace('<html lang="zh-Hant">', '<html lang="zh-Hant" data-summary>')
+  .replace('href="./" aria-current="page"', 'href="../">原版期末專題</a>\n      <a href="./" aria-current="page"')
+  .replace('href="./labs/nba-explorer/"', 'href="../labs/nba-explorer/"')
+  .replaceAll('"vendor/', '"../vendor/');
+if (!html.includes(' data-summary>') || !html.includes('../vendor/d3.v5.16.0.min.js')) {
+  throw Error('Could not select the aggregate data source or shared D3 bundle');
 }
-
-const html = read('index.html').replace('<html lang="zh-Hant">', '<html lang="zh-Hant" data-summary>');
-if (!html.includes(' data-summary>')) throw Error('Could not select the aggregate data source');
-mkdirSync(output); // Fail if the destination exists: never bundle stale data.
+writeOriginal(output, {navigation: true, maintained: true}); // fails if destination exists
+mkdirSync(monthly);
 for (const file of ['styles.css', 'main.js', 'aggregate.mjs']) {
   if (!lstatSync(file).isFile()) throw Error('Not a regular file: ' + file);
-  copyFileSync(file, join(output, file));
+  copyFileSync(file, join(monthly, file));
 }
-mkdirSync(join(output, 'vendor'));
-for (const file of ['d3.v5.16.0.min.js', 'd3-v5.16.0.LICENSE.txt']) {
-  const source = join('vendor', file);
-  if (!lstatSync(source).isFile()) throw Error('Not a regular file: ' + source);
+writeFileSync(join(monthly, 'index.html'), html);
+writeFileSync(join(monthly, 'Taipei.json'), safeOriginalBoundaries());
+writeFileSync(join(monthly, 'summary.json'), JSON.stringify(snapshot));
+
+// The NBA lab has its own deliberately synthetic sample; never copy an input
+// directory or include the original coursework's player, team, or map files.
+const lab = 'labs/nba-explorer';
+mkdirSync(join(output, 'labs'));
+mkdirSync(join(output, lab));
+for (const name of ['index.html', 'style.css', 'app.mjs', 'model.mjs', 'sample.csv']) {
+  const source = join(lab, name);
+  if (!lstatSync(source).isFile() || realpathSync(source) !== resolve(source)) {
+    throw Error('Lab source must be a regular in-repository file: ' + source);
+  }
   copyFileSync(source, join(output, source));
 }
-writeFileSync(join(output, 'index.html'), html);
-writeFileSync(join(output, 'Taipei.json'), JSON.stringify({type: 'FeatureCollection', features}));
-writeFileSync(join(output, 'summary.json'), JSON.stringify(snapshot));
+
 console.log(output + ': ' + publicData.count + ' published counts in ' + groups.length
-  + ' monthly cells (minimum ' + threshold + '); no source CSVs');
+  + ' monthly cells (minimum ' + threshold + '); NBA synthetic sample only, no raw incident CSVs');

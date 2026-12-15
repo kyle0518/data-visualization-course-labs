@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="用 D3 練習散佈圖、分布圖與交叉篩選。預設九筆虛構球員資料，不是 NBA 真實數據。">
+  <title>NBA 球員視覺探索｜資料視覺化作品集</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="../../vendor/d3.v5.16.0.min.js" integrity="sha256-Xb6SSzhH3wEPC4Vy3W70Lqh9Y3Du/3KxPqI2JHQSpTw="></script>
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#content">跳到圖表</a>
+  <header class="top">
+    <nav class="wrap" aria-label="資料視覺化作品">
+      <a class="brand" href="../../"><span aria-hidden="true"></span> 資料視覺化作品集</a>
+      <div><a href="../../">原版期末專題</a><a href="../../monthly/">真實公開月報</a><a href="./" aria-current="page">NBA 球員探索</a></div>
+    </nav>
+  </header>
+  <main class="wrap" id="content" tabindex="-1">
+    <header class="intro">
+      <p class="eyebrow">D3 LAB 01 + 02 <span>連動視覺化</span></p>
+      <h1>NBA 球員視覺探索</h1>
+      <p class="lede">圈選散佈圖中的球員，看看得分、籃板、助攻與球隊分布如何一起改變。</p>
+      <p id="source-badge" class="badge">合成資料 · 9 位虛構球員，非 NBA 真實統計</p>
+    </header>
+    <p class="notice" id="loading" role="status">正在讀取練習資料…</p>
+    <noscript><p class="notice">請啟用 JavaScript，並透過 HTTP 伺服器開啟本頁。</p></noscript>
+    <section id="app" hidden aria-label="互動探索">
+      <section class="toolbar" aria-label="畫面與資料設定">
+        <label>散佈圖座標<select id="view-mode"><option value="embedding">降維示意</option><option value="size">身高 × 得分</option></select></label>
+        <label>位置<select id="position"><option value="">全部位置</option><option value="G">G 後衛</option><option value="F">F 前鋒</option><option value="C">C 中鋒</option></select></label>
+        <label>球隊組別<select id="team"><option value="">全部球隊</option></select></label>
+        <button id="reset" type="button">重設篩選</button>
+      </section>
+      <section class="metrics" aria-label="目前選取摘要" aria-live="polite">
+        <div><span>符合球員</span><strong id="match-count">—</strong><small id="position-counts"></small></div>
+        <div><span>平均場均得分</span><strong id="mean-pts">—</strong></div>
+        <div><span>平均場均籃板</span><strong id="mean-reb">—</strong></div>
+        <div><span>平均場均助攻</span><strong id="mean-ast">—</strong></div>
+      </section>
+      <p id="active-filters" class="filter-status">目前沒有篩選。</p>
+      <p id="empty" class="notice" hidden role="status">沒有符合條件的球員。放寬範圍或重設篩選。</p>
+      <div class="primary-grid">
+        <section class="panel scatter-panel" aria-labelledby="scatter-heading">
+          <div class="panel-intro">
+            <p class="eyebrow">01 / SCATTER</p><h2 id="scatter-heading">球員散佈圖</h2>
+            <p id="mode-note">沿用原作的降維視圖概念；預設使用事先填寫的示意座標，不在瀏覽器訓練 UMAP。</p>
+          </div>
+          <svg id="scatter" viewBox="0 0 660 415" aria-label="球員散佈圖，可拖曳圈選"><title>球員散佈圖</title></svg>
+          <div class="legend" aria-label="符號圖例"><span><i class="pts"></i>圓形：得分</span><span><i class="reb"></i>方形：籃板</span><span><i class="ast"></i>三角：助攻</span><span>符號大小：三項加總</span></div>
+          <details class="ranges">
+            <summary>輸入精確範圍（鍵盤／觸控）</summary>
+            <div class="range-grid" id="scatter-fields"></div>
+            <div class="actions"><button id="apply-box" type="button">套用範圍</button><button id="clear-box" type="button">清除圈選</button></div>
+            <p class="validation" id="box-error" role="alert" hidden></p>
+          </details>
+        </section>
+        <div class="primary-side">
+          <section class="panel" aria-labelledby="team-heading">
+            <div class="panel-intro"><p class="eyebrow">02 / TEAMS</p><h2 id="team-heading">球隊組別與人數</h2>
+              <p>示意圖只標出合成球隊的位置，不是真實球隊或地理邊界。選取組別可交叉篩選。</p></div>
+            <svg id="team-map" viewBox="0 0 304 114" aria-label="三個合成球隊組別的位置示意"><title>組別位置示意</title></svg>
+            <div id="team-list" class="teams"></div>
+          </section>
+          <section class="panel data-panel" aria-labelledby="details-heading">
+            <div class="panel-intro"><p class="eyebrow">PLAYER DETAILS</p><h2 id="details-heading">球員詳情</h2></div>
+            <p id="player-detail">移到散佈圖上的符號查看，或按下方球員名稱。</p>
+            <ul class="players" id="players" aria-label="符合條件的球員"></ul>
+            <p id="player-limit" hidden></p>
+          </section>
+        </div>
+      </div>
+      <section class="distributions" aria-labelledby="dist-heading">
+        <div class="panel-intro"><p class="eyebrow">03 / DISTRIBUTIONS</p><h2 id="dist-heading">六項分布</h2>
+          <p>灰色為全部資料，實色為目前符合條件的資料。在任一圖上水平拖曳，篩選會與其他條件取交集。</p></div>
+        <div class="hist-grid" id="histograms"></div>
+      </section>
+      <section class="panel files" aria-labelledby="csv-heading">
+        <div class="panel-intro"><p class="eyebrow">04 / DATA</p><h2 id="csv-heading">用自己的 CSV 試試</h2>
+          <p>檔案只在目前瀏覽器讀取，不傳送、不保存。請使用範例欄名，最多 1,000 列（512 KiB）。</p></div>
+        <div class="actions">
+          <label class="file-field">選擇本機 CSV<input type="file" id="csv" accept=".csv,text/csv"></label>
+          <a href="./sample.csv" download>下載合成範例</a>
+          <button id="restore-sample" type="button" hidden>還原合成範例</button>
+        </div>
+        <p class="validation" id="file-status" role="status"></p>
+      </section>
+    </section>
+    <footer><p>HW1：散佈圖、分布與球隊分組。HW2：平面圈選與連動篩選。</p>
+      <a href="../../vendor/d3-v5.16.0.LICENSE.txt">D3.js 5.16.0 · BSD-3-Clause</a></footer>
+  </main>
+</body>
+</html>

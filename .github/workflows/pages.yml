@@ -34,6 +34,8 @@ jobs:
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps chromium
           python tests/browser_smoke.py --dist
+          python tests/original_final_smoke.py
+          python tests/nba_browser_smoke.py
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist

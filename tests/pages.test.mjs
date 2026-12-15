@@ -17,16 +17,46 @@ test('Pages: only disjoint monthly cells >=5 and district boundaries, never true
   execFileSync(process.execPath, ['build-pages.mjs', dest], {cwd: root});
   const read = name => readFileSync(join(dest, name), 'utf8');
   assert.deepEqual(readdirSync(dest).sort(),
-    ['Taipei.json', 'aggregate.mjs', 'index.html', 'main.js', 'styles.css', 'summary.json', 'vendor']);
+    ['Taipei.json', 'fixture-transport.js', 'index.html', 'labs', 'main.js', 'monthly',
+      'original-course.css', 'original-entry.js', 'vendor']);
+  assert.deepEqual(readdirSync(join(dest, 'monthly')).sort(),
+    ['Taipei.json', 'aggregate.mjs', 'index.html', 'main.js', 'styles.css', 'summary.json']);
+  const authoredHash = 'b23efa2bac52c0de8a6cb2f97ec216ec21be30c1cf2979b4b6c931be7ffbadd1';
+  const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+  assert.equal(sha256(readFileSync(new URL('course-originals/taipei-final/main.js', root))), authoredHash);
+  assert.equal(sha256(readFileSync(new URL('course-originals/taipei-final/index.html', root))),
+    '0cb5d2347c3180869a157fefeca478112e56e99e87db2934cf9192667151bf43');
+  assert.match(read('main.js'), /^\/\/ Maintained derivation of course-originals\/taipei-final\/main\.js/);
+  assert.match(read('main.js'), /function originalHourBucket/);
+  assert.match(read('main.js'), /function updateOriginalDistrictHeatmap/);
+  assert.notEqual(sha256(read('main.js')), authoredHash);
+  const archivePreview = join(temporary, 'authored-preview');
+  execFileSync(process.execPath, ['build-original-preview.mjs', archivePreview], {cwd: root});
+  assert.equal(sha256(readFileSync(join(archivePreview, 'main.js'))), authoredHash);
+  assert.deepEqual(readdirSync(archivePreview).sort(),
+    ['Taipei.json', 'fixture-transport.js', 'index.html', 'main.js',
+      'original-course.css', 'original-entry.js', 'vendor']);
+  assert.match(read('index.html'), /合成示例 · 所有件數都不是臺北市實際案件/);
+  assert.match(read('index.html'), /href="\.\/monthly\/"/);
+  assert.doesNotMatch(read('index.html'), /data-summary|https:\/\/d3js\.org/);
+  assert.equal(read('Taipei.json'), read('monthly/Taipei.json'));
   assert.deepEqual(readdirSync(join(dest, 'vendor')).sort(), ['d3-v5.16.0.LICENSE.txt', 'd3.v5.16.0.min.js']);
-  assert.match(read('index.html'), /<html [^>]*data-summary>/);
+  assert.deepEqual(readdirSync(join(dest, 'labs')), ['nba-explorer']);
+  assert.deepEqual(readdirSync(join(dest, 'labs/nba-explorer')).sort(),
+    ['app.mjs', 'index.html', 'model.mjs', 'sample.csv', 'style.css']);
+  const lab = read('labs/nba-explorer/index.html');
+  assert.match(lab, /合成資料/);
+  assert.match(lab, /src="\.\.\/\.\.\/vendor\/d3\.v5\.16\.0\.min\.js"/);
+  assert.match(read('index.html'), /href="\.\/labs\/nba-explorer\/"/);
+
+  assert.match(read('monthly/index.html'), /<html [^>]*data-summary>/);
   for (const file of ['vendor/d3.v5.16.0.min.js', 'vendor/d3-v5.16.0.LICENSE.txt']) {
     assert.deepEqual(readFileSync(join(dest, file)), readFileSync(new URL(file, root)));
   }
   for (const name of ['index.html', 'main.js', 'aggregate.mjs', 'styles.css']) {
-    assert.doesNotMatch(read(name), /發生地點|點位資訊|8,77[34]|8,588/);
+    assert.doesNotMatch(read('monthly/' + name), /發生地點|點位資訊|8,77[34]|8,588/);
   }
-  const snapshot = JSON.parse(read('summary.json'));
+  const snapshot = JSON.parse(read('monthly/summary.json'));
   assert.deepEqual(Object.keys(snapshot).sort(), ['groups', 'minimum', 'version']);
   assert.equal(snapshot.minimum, 5);
   assert.equal(snapshot.version, 2);

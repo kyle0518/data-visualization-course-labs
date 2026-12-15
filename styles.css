@@ -15,6 +15,10 @@
 body, h1, h2, p, fieldset { margin: 0; }
 body { border-top: 5px solid #16364c; }
 main { max-width: 1480px; padding: 28px clamp(18px, 3vw, 54px); margin: auto; }
+.course-nav {display:flex;align-items:center;flex-wrap:wrap;gap:.15rem .9rem;padding-bottom:.7rem;margin-bottom:1rem;border-bottom:1px solid var(--line);font-size:.88rem}
+.course-nav span {font-weight:750;color:var(--ink)}
+.course-nav a {display:inline-flex;align-items:center;min-height:44px}
+.course-nav a[aria-current] {color:var(--ink);text-decoration:none;font-weight:700}
 header, .panel-title, .map-detail, .tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1.22; margin: 5px 0; letter-spacing: .025em; }
 h2 { font-size: 1.16rem; letter-spacing: .025em; }

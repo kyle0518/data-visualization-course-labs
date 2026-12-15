@@ -43,6 +43,12 @@ for (const file of ['styles.css', 'main.js', 'aggregate.mjs']) {
   if (!lstatSync(file).isFile()) throw Error('Not a regular file: ' + file);
   copyFileSync(file, join(output, file));
 }
+mkdirSync(join(output, 'vendor'));
+for (const file of ['d3.v5.16.0.min.js', 'd3-v5.16.0.LICENSE.txt']) {
+  const source = join('vendor', file);
+  if (!lstatSync(source).isFile()) throw Error('Not a regular file: ' + source);
+  copyFileSync(source, join(output, source));
+}
 writeFileSync(join(output, 'index.html'), html);
 writeFileSync(join(output, 'Taipei.json'), JSON.stringify({type: 'FeatureCollection', features}));
 writeFileSync(join(output, 'summary.json'), JSON.stringify(snapshot));

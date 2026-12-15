@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="以臺北市六份歷史資料，按行政區、期間和案類檢視案件分布，匯出彙整報表。">
   <title>臺北市案件分布｜歷史資料探索</title>
   <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/d3.v5.16.0.min.js" integrity="sha256-Xb6SSzhH3wEPC4Vy3W70Lqh9Y3Du/3KxPqI2JHQSpTw="></script>
   <script type="module" src="main.js"></script>
 </head>
 <body>
@@ -75,8 +77,12 @@
                 <button class="link" id="zoomOut" hidden>全部年份</button>
               </div>
               <p class="muted" id="trendNote"></p>
-              <div id="trend" class="trend"></div>
-              <div id="monthTrend" class="trend" hidden></div>
+              <div id="trendWrap" class="trend">
+                <svg id="trend" role="group" aria-label="年件數，按 Enter 或空白鍵選年"></svg>
+              </div>
+              <div id="monthTrendWrap" class="trend" hidden>
+                <svg id="monthTrend" role="group" aria-label="月件數，按 Enter 或空白鍵選月"></svg>
+              </div>
               <p id="trendSummary"></p>
               <small class="scroll-tip">左右滑動查看完整時間軸</small>
             </section>
@@ -120,6 +126,7 @@
       <p>資料來自<a href="https://data.taipei/dataset?topic=%E6%B2%BB%E5%AE%89">臺北市資料大平臺 · 治安</a>的六份歷史檔案。這裡統計紀錄件數，不是即時通報或人口犯罪率，不能據此推論個人風險。各檔起訖時間不同，不宜將年度差異直接解讀為治安變化。</p>
       <p id="quality"></p>
       <p id="disclosure"></p>
+      <p class="chart-credit">圖表使用 D3.js 5.16.0 · <a href="vendor/d3-v5.16.0.LICENSE.txt">BSD-3-Clause 授權</a></p>
     </footer>
   </main>
 </body>

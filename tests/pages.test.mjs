@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {mkdtempSync, readFileSync, readdirSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -15,8 +17,12 @@ test('Pages: only disjoint monthly cells >=5 and district boundaries, never true
   execFileSync(process.execPath, ['build-pages.mjs', dest], {cwd: root});
   const read = name => readFileSync(join(dest, name), 'utf8');
   assert.deepEqual(readdirSync(dest).sort(),
-    ['Taipei.json', 'aggregate.mjs', 'index.html', 'main.js', 'styles.css', 'summary.json']);
+    ['Taipei.json', 'aggregate.mjs', 'index.html', 'main.js', 'styles.css', 'summary.json', 'vendor']);
+  assert.deepEqual(readdirSync(join(dest, 'vendor')).sort(), ['d3-v5.16.0.LICENSE.txt', 'd3.v5.16.0.min.js']);
   assert.match(read('index.html'), /<html [^>]*data-summary>/);
+  for (const file of ['vendor/d3.v5.16.0.min.js', 'vendor/d3-v5.16.0.LICENSE.txt']) {
+    assert.deepEqual(readFileSync(join(dest, file)), readFileSync(new URL(file, root)));
+  }
   for (const name of ['index.html', 'main.js', 'aggregate.mjs', 'styles.css']) {
     assert.doesNotMatch(read(name), /發生地點|點位資訊|8,77[34]|8,588/);
   }
@@ -76,6 +82,23 @@ test('Pages: only disjoint monthly cells >=5 and district boundaries, never true
     }
   }
   assert.throws(() => summarize(published, {from: '2018-01-01', to: '2018-12'}));
+});
+
+test('D3 browser bundle and third-party license match the official 5.16.0 release', () => {
+  const bundle = 'vendor/d3.v5.16.0.min.js';
+  const license = 'vendor/d3-v5.16.0.LICENSE.txt';
+  const hashes = {
+    [bundle]: '5dbe924b3847df010f0b8572dd6ef42ea87d6370eeff72b13ea236247412a53c',
+    [license]: '7a3cb0e5055874e67db9aa2d5fe26de23204fa994ffbad198901ffe9c812a717',
+  };
+  for (const [name, sha] of Object.entries(hashes)) {
+    assert.equal(createHash('sha256').update(readFileSync(new URL(name, root))).digest('hex'), sha);
+  }
+  const require = createRequire(import.meta.url);
+  const d3 = require('../' + bundle);
+  assert.equal(d3.version, '5.16.0');
+  const html = readFileSync(new URL('index.html', root), 'utf8');
+  assert.match(html, /<script defer src="vendor\/d3\.v5\.16\.0\.min\.js" integrity="sha256-Xb6SSzhH3wEPC4Vy3W70Lqh9Y3Du\/3KxPqI2JHQSpTw="><\/script>/);
 });
 
 test('Pages rejects daily snapshots, duplicate cells, undersized groups, and extra metadata', () => {

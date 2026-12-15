@@ -7,7 +7,7 @@ const typeSelect = $('selectCaseButton');
 const areaSelect = $('district');
 const from = $('from'), to = $('to');
 let data;
-const paths = new Map();
+const d3 = globalThis.d3;
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -15,16 +15,42 @@ function element(tag, text) {
   return node;
 }
 
-function svg(tag, attributes) {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  return node;
+function selection(id) {
+  return d3.select('#' + id);
 }
 
-const sum = counts => Object.values(counts).reduce((a, b) => a + b, 0);
+function svgButton(nodes, action) {
+  nodes.attr('role', 'button').attr('tabindex', 0)
+    .on('click.select', action)
+    .on('keydown.select', function (datum) {
+      const {key} = d3.event; // D3 v5 passes the datum; the DOM event is d3.event.
+      if (key !== 'Enter' && key !== ' ') return;
+      d3.event.preventDefault();
+      action.call(this, datum);
+    });
+}
+
+const sum = counts => d3.sum(Object.values(counts));
+const entries = counts => Object.entries(counts).map(([key, n]) => ({key, n}));
 const share = (n, total) => published && !n ? '無公開值' : total ? (100 * n / total).toFixed(1) + '%' : '無資料';
-const bandFor = (n, bands) => bands.find(band => n <= band.high);
-let areaCounts, cityCount, selectedPeriod = '', current;
+let areaCounts, cityCount, selectedPeriod = '', current, mapPaths, mapLabels;
+
+function useBands(values, minimum = 1) {
+  const bands = countBands(d3.max(values) || 0, minimum);
+  // D3 threshold scales use exclusive upper bounds. The public gap 1–4 does
+  // not get a colour of its own: those values never reach the public renderer.
+  return {bands, shade: d3.scaleThreshold().domain(bands.slice(0, -1).map(b => b.high + 1)).range(bands)};
+}
+
+function countScale(values, range) {
+  const max = Math.max(1, d3.max(values) || 0);
+  return d3.scaleLinear().domain([0, max]).range(range);
+}
+
+function countTicks(scale) {
+  const ticks = scale.ticks(4).filter(Number.isInteger);
+  return ticks.length >= 2 ? ticks : scale.domain();
+}
 
 function updateAreaHint(area) {
   const active = area || areaSelect.value;
@@ -32,24 +58,14 @@ function updateAreaHint(area) {
     ? active + ' · ' + format(areaCounts[active]) + ' 件' +
       (cityCount && (!published || areaCounts[active]) ? ' · 占全市 ' + share(areaCounts[active], cityCount) : '')
     : '全市合計 ' + format(cityCount) + ' 件';
-  for (const el of document.querySelectorAll('[data-area]')) {
-    el.classList.toggle('inspecting', el.dataset.area === area);
-  }
-}
-
-function inspectArea(target, area) {
-  for (const event of ['mouseenter', 'focus']) target.addEventListener(event, () => updateAreaHint(area));
-  for (const event of ['mouseleave', 'blur']) target.addEventListener(event, () => updateAreaHint(''));
-}
-
-function activateSVG(node, fn) {
-  node.addEventListener('click', fn);
-  node.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      fn();
-    }
+  d3.selectAll('[data-area]').classed('inspecting', function () {
+    return this.dataset.area === area;
   });
+}
+
+function inspectAreas(nodes, getArea) {
+  nodes.on('mouseenter.area focus.area', datum => updateAreaHint(getArea(datum)))
+    .on('mouseleave.area blur.area', () => updateAreaHint(''));
 }
 
 function toggle(select, value) {
@@ -57,72 +73,51 @@ function toggle(select, value) {
   render();
 }
 
-// A local equirectangular projection for Taipei's small geographic extent.
-// The supplied GeoJSON contains one polygon per district.
+// Keep the equirectangular look of the original local map. D3 fits the
+// already-planar district boundaries without a spherical winding assumption.
 function buildMap(features) {
-  const points = features.flatMap(f => f.geometry.coordinates.flat());
-  const longitudes = points.map(([x]) => x), latitudes = points.map(([, y]) => y);
-  const west = Math.min(...longitudes), north = Math.max(...latitudes);
-  const dx = Math.cos(north * Math.PI / 180);
-  const width = (Math.max(...longitudes) - west) * dx;
-  const height = north - Math.min(...latitudes);
-  const scale = Math.min(424 / width, 524 / height);
-  const project = ([lon, lat]) => [
-    220 + ((lon - west) * dx - width / 2) * scale,
-    270 + (north - lat - height / 2) * scale,
-  ];
-  const labels = svg('g', {'aria-hidden': 'true'});
-  for (const feature of features) {
-    const area = feature.properties.TNAME;
-    const rings = feature.geometry.coordinates.map(ring => ring.map(project));
-    const d = rings.map(r => 'M' + r.map(p => p.map(n => n.toFixed(2)).join(',')).join('L') + 'Z').join('');
-    const path = svg('path', {d, role: 'button', tabindex: '0', 'data-area': area, 'fill-rule': 'evenodd'});
-    inspectArea(path, area);
-    activateSVG(path, () => toggle(areaSelect, area));
-    // Area-weighted centroid, with short labels in the dense city centre.
-    let x = 0, y = 0, twiceArea = 0;
-    const outer = rings[0];
-    for (let i = 1; i < outer.length; i++) {
-      const [x0, y0] = outer[i - 1], [x1, y1] = outer[i];
-      const cross = x0 * y1 - x1 * y0;
-      x += (x0 + x1) * cross;
-      y += (y0 + y1) * cross;
-      twiceArea += cross;
+  const mapScale = Math.cos(25.15 * Math.PI / 180);
+  const planar = features.map(feature => ({
+    ...feature,
+    geometry: {
+      ...feature.geometry,
+      coordinates: feature.geometry.coordinates.map(ring =>
+        ring.map(([lon, lat]) => [lon * mapScale, lat]))
     }
-    const offsetX = ({大同區: -3, 中正區: -5, 大安區: 7, 松山區: 3})[area] || 0;
-    const label = svg('text', {x: x / (3 * twiceArea) + offsetX, y: y / (3 * twiceArea) + 5});
-    label.textContent = area.replace(/區$/, '');
-    labels.append(label);
-    $('map').append(path);
-    paths.set(area, {path, label});
-  }
-  $('map').append(labels);
+  }));
+  const projection = d3.geoIdentity().reflectY(true).fitExtent([[8, 8], [432, 532]], {
+    type: 'FeatureCollection', features: planar
+  });
+  const path = d3.geoPath(projection);
+  const district = feature => feature.properties.TNAME;
+  const map = selection('map');
+  mapPaths = map.append('g').attr('class', 'district-shapes').selectAll('path')
+    .data(planar, district).join('path')
+    .attr('d', path).attr('data-area', district).attr('fill-rule', 'evenodd');
+  svgButton(mapPaths, feature => toggle(areaSelect, district(feature)));
+  inspectAreas(mapPaths, district);
+  const offsets = {大同區: -3, 中正區: -5, 大安區: 7, 松山區: 3};
+  mapLabels = map.append('g').attr('class', 'district-labels').attr('aria-hidden', 'true')
+    .selectAll('text').data(planar, district).join('text')
+    .attr('x', feature => path.centroid(feature)[0] + (offsets[district(feature)] || 0))
+    .attr('y', feature => path.centroid(feature)[1] + 5)
+    .text(feature => district(feature).replace(/區$/, ''));
 }
 
 function renderMap(counts) {
   areaCounts = counts;
   cityCount = sum(counts);
-  const bands = countBands(Math.max(...Object.values(counts)), published ? threshold : 1);
-  $('legend').replaceChildren();
-  for (const {low, high, fill} of bands) {
-    const item = element('span', low === high ? format(low) : format(low) + '–' + format(high));
-    if (published && high === 0) {
-      item.textContent = '無公開值';
-      item.dataset.empty = 'true';
-    }
-    item.setAttribute('role', 'listitem');
-    item.style.setProperty('--swatch', fill);
-    $('legend').append(item);
-  }
-  for (const [area, {path, label}] of paths) {
-    const n = counts[area];
-    const {fill, ink} = bandFor(n, bands);
-    path.setAttribute('aria-label', area + ' · ' + format(n) + ' 件');
-    path.setAttribute('aria-pressed', String(area === areaSelect.value));
-    path.setAttribute('fill', fill);
-    label.setAttribute('stroke', fill);
-    label.setAttribute('fill', ink);
-  }
+  const {bands, shade} = useBands(Object.values(counts), published ? threshold : 1);
+  selection('legend').selectAll('span').data(bands, b => b.low).join('span')
+    .attr('role', 'listitem').attr('data-empty', b => published && b.high === 0 ? 'true' : null)
+    .style('--swatch', b => b.fill)
+    .text(({low, high}) => published && high === 0 ? '無公開值'
+      : low === high ? format(low) : format(low) + '–' + format(high));
+  const area = feature => feature.properties.TNAME;
+  mapPaths.attr('aria-label', f => area(f) + ' · ' + format(counts[area(f)]) + ' 件')
+    .attr('aria-pressed', f => String(area(f) === areaSelect.value))
+    .attr('fill', f => shade(counts[area(f)]).fill);
+  mapLabels.attr('stroke', f => shade(counts[area(f)]).fill).attr('fill', f => shade(counts[area(f)]).ink);
   renderRanking('areaRanking', counts, areaSelect);
   updateAreaHint('');
 }
@@ -148,52 +143,73 @@ function chooseYear(key) {
 }
 
 function renderRanking(id, counts, select) {
-  const parent = $(id);
-  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  const max = entries[0][1] || 1;
-  const fragment = document.createDocumentFragment();
-  for (const [key, n] of entries) {
-    const button = element('button');
-    button.dataset.key = key;
-    button.setAttribute('aria-label', key + ' · ' + format(n) + ' 件');
-    button.setAttribute('aria-pressed', String(select.value === key));
-    if (select === areaSelect) {
-      button.dataset.area = key;
-      inspectArea(button, key);
-    }
-    const track = element('span'), bar = element('i');
-    bar.style.width = n / max * 100 + '%';
-    if (n) bar.style.minWidth = '2px';
-    track.append(bar);
-    button.append(key, track, element('b', format(n)));
-    button.addEventListener('click', () => {
-      toggle(select, key);
-      parent.querySelector('[data-key="' + CSS.escape(key) + '"]').focus({preventScroll: true});
+  const ordered = entries(counts).sort((a, b) => d3.descending(a.n, b.n));
+  const length = countScale(ordered.map(d => d.n), [0, 100]);
+  const rows = selection(id).selectAll('button').data(ordered, d => d.key).join(enter => {
+    const button = enter.append('button').attr('type', 'button');
+    button.append('span').attr('class', 'rank-label');
+    const bar = button.append('svg').attr('class', 'rank-plot')
+      .attr('viewBox', '0 0 100 8').attr('preserveAspectRatio', 'none').attr('aria-hidden', 'true');
+    bar.append('rect').attr('class', 'rank-rail').attr('width', 100).attr('height', 8);
+    bar.append('rect').attr('class', 'rank-bar').attr('height', 8);
+    button.append('b');
+    return button;
+  }).attr('data-key', d => d.key)
+    .attr('aria-label', ({key, n}) => key + ' · ' + format(n) + ' 件')
+    .attr('aria-pressed', d => String(select.value === d.key))
+    .on('click.select', function (d) {
+      toggle(select, d.key);
+      this.focus({preventScroll: true});
     });
-    fragment.append(button);
+  if (select === areaSelect) {
+    rows.attr('data-area', d => d.key);
+    inspectAreas(rows, d => d.key);
   }
-  parent.replaceChildren(fragment);
+  rows.select('.rank-label').text(d => d.key);
+  rows.select('.rank-bar').attr('width', d => d.n ? Math.max(1, length(d.n)) : 0);
+  rows.select('b').text(d => format(d.n));
 }
 
 function trendBars(id, counts, active = '') {
-  const parent = $(id), max = Math.max(1, ...Object.values(counts));
-  parent.replaceChildren();
-  for (const [key, n] of Object.entries(counts)) {
-    const button = element('button');
-    const bar = element('i');
-    const month = key.length === 7;
-    const label = month ? Number(key.slice(5)) + ' 月' : key;
-    button.setAttribute('aria-label', key + ' · ' + format(n) + ' 件');
-    button.setAttribute('aria-pressed', String(key === active));
-    bar.style.height = (n / max * 65) + '%';
-    if (n) bar.style.minHeight = '2px';
-    button.append(element('b', format(n)), bar, element('span', label));
-    button.addEventListener('click', () => {
-      chooseYear(key === active ? key.slice(0, 4) : key);
-      $('zoomOut').focus({preventScroll: true});
-    });
-    parent.append(button);
-  }
+  const chart = selection(id);
+  const {width, height, left, right, top, bottom} = {
+    width: Math.max(340, Object.keys(counts).length * 41 + 50),
+    height: 180, left: 42, right: 8, top: 22, bottom: 154,
+  };
+  const values = entries(counts);
+  const x = d3.scaleBand().domain(values.map(d => d.key)).range([left, width - right]).paddingInner(.08);
+  const y = countScale(values.map(d => d.n), [bottom, top]);
+  const label = key => key.length === 7 ? Number(key.slice(5)) + ' 月' : key;
+  const axisLeft = d3.axisLeft(y).tickValues(countTicks(y)).tickFormat(n => n.toLocaleString('zh-TW'))
+    .tickSizeInner(-(width - left - right)).tickSizeOuter(0).tickPadding(6);
+  const axisBottom = d3.axisBottom(x).tickSize(0).tickPadding(8).tickFormat(label);
+  chart.attr('viewBox', '0 0 ' + width + ' ' + height)
+    .style('--min-chart-width', width + 'px');
+  const axes = chart.selectAll('g.trend-axis').data(['y', 'x'], d => d).join('g')
+    .attr('class', d => 'trend-axis trend-axis--' + d)
+    .attr('aria-hidden', 'true');
+  axes.filter(d => d === 'y').attr('transform', 'translate(' + left + ',0)').call(axisLeft);
+  axes.filter(d => d === 'x').attr('transform', 'translate(0,' + bottom + ')').call(axisBottom);
+  const marks = chart.selectAll('g.trend-mark').data(values, d => d.key).join(enter => {
+    const node = enter.append('g').attr('class', 'trend-mark');
+    node.append('rect').attr('class', 'trend-hit').attr('rx', 6);
+    node.append('rect').attr('class', 'trend-bar').attr('rx', 4);
+    node.append('text').attr('class', 'trend-value').attr('aria-hidden', 'true');
+    return node;
+  }).attr('transform', d => 'translate(' + x(d.key) + ',0)')
+    .attr('aria-pressed', d => String(d.key === active))
+    .attr('aria-label', ({key, n}) => key + ' · ' + format(n) + ' 件');
+  svgButton(marks, ({key}) => {
+    chooseYear(key === active ? key.slice(0, 4) : key);
+    $('zoomOut').focus({preventScroll: true});
+  });
+  marks.select('.trend-hit').attr('width', x.bandwidth()).attr('y', 3).attr('height', height - 5);
+  const barWidth = Math.min(56, x.bandwidth() * .6);
+  marks.select('.trend-bar').attr('width', barWidth).attr('x', (x.bandwidth() - barWidth) / 2)
+    .attr('y', d => d.n ? Math.min(bottom - 2, y(d.n)) : bottom)
+    .attr('height', d => d.n ? Math.max(2, bottom - y(d.n)) : 0);
+  marks.select('.trend-value').attr('x', x.bandwidth() / 2)
+    .attr('y', d => y(d.n) - 6).text(d => format(d.n));
 }
 
 function renderTrend(summary, filters) {
@@ -203,8 +219,8 @@ function renderTrend(summary, filters) {
   const wholeYear = first === filters.from && last === filters.to;
   yearSelect.value = wholeYear ? year :
     (filters.from === data.min && filters.to === data.max ? '' : 'custom');
-  $('trend').hidden = singleYear;
-  $('monthTrend').hidden = $('zoomOut').hidden = !singleYear;
+  $('trendWrap').hidden = singleYear;
+  $('monthTrendWrap').hidden = $('zoomOut').hidden = !singleYear;
   $('trendLabel').textContent = singleYear ? year + ' 年各月件數' : '歷年件數';
   trendBars('trend', summary.years);
   let series = summary.years;
@@ -263,144 +279,119 @@ function pinPeriod(label) {
 }
 
 function renderPeriods(counts) {
-  const chart = $('linechart');
-  const max = Math.max(1, ...periods.map(p => counts[p]));
-  const points = periods.map((p, i) => [40 + i * 80, 135 - 95 * counts[p] / max]);
-  chart.replaceChildren();
-  for (const y of [40, 87.5, 135]) {
-    chart.append(svg('line', {x1: 0, x2: 960, y1: y, y2: y, stroke: '#d3ddda', 'stroke-dasharray': '4 4'}));
-  }
-  const coords = points.map(p => p.join(',')).join(' ');
-  chart.append(svg('polygon', {points: '40,135 ' + coords + ' 920,135', fill: '#e2f3ef'}));
-  chart.append(svg('polyline', {points: coords, stroke: '#13776f', 'stroke-width': 3, fill: 'none'}));
-  points.forEach(([x, y], i) => {
-    const key = periods[i], n = counts[key];
-    const group = svg('g', {'data-period': key, role: 'button', tabindex: 0, 'aria-pressed': false,
-      'aria-label': key + ' · ' + format(n) + ' 件'});
-    group.append(svg('rect', {x: x - 38, y: 2, width: 76, height: 170, rx: 6}));
-    const marker = svg('circle', {cx: x, cy: y, r: 5});
-    const value = svg('text', {x, y: y - 14});
-    value.textContent = format(n);
-    const period = svg('text', {x, y: 161});
-    period.textContent = key;
-    group.append(marker, value, period);
-    activateSVG(group, () => pinPeriod(key));
-    for (const event of ['mouseenter', 'focus']) group.addEventListener(event, () => inspectPeriod(key));
-    for (const event of ['mouseleave', 'blur']) group.addEventListener(event, () => inspectPeriod());
-    chart.append(group);
-  });
+  const chart = selection('linechart');
+  const x = d3.scalePoint().domain(periods).range([80, 920]);
+  const y = countScale(periods.map(p => counts[p]), [135, 40]);
+  const values = periods.map(key => ({key, n: counts[key]}));
+  const line = d3.line().x(d => x(d.key)).y(d => y(d.n));
+  const area = d3.area().x(d => x(d.key)).y0(y(0)).y1(d => y(d.n));
+  chart.selectAll('g.period-axis').data(['y', 'x']).join('g')
+    .attr('class', d => 'period-axis period-axis--' + d).attr('aria-hidden', 'true')
+    .each(function (d) {
+      const axis = d3.select(this);
+      if (d === 'y') {
+        axis.attr('transform', 'translate(42,0)')
+          .call(d3.axisLeft(y).tickValues(countTicks(y)).tickSize(-911).tickSizeOuter(0).tickPadding(6));
+      } else {
+        axis.attr('transform', 'translate(0,142)')
+          .call(d3.axisBottom(x).tickSize(0).tickPadding(10));
+      }
+    });
+  chart.selectAll('path.period-area').data([values]).join('path').attr('class', 'period-area').attr('d', area);
+  chart.selectAll('path.period-line').data([values]).join('path').attr('class', 'period-line').attr('d', line);
+  const marks = chart.selectAll('g.period-mark').data(values, d => d.key).join(enter => {
+    const node = enter.append('g').attr('class', 'period-mark');
+    node.append('rect').attr('x', -35).attr('y', 2).attr('width', 70).attr('height', 170).attr('rx', 6);
+    node.append('circle').attr('r', 5);
+    node.append('text').attr('aria-hidden', 'true');
+    return node;
+  }).attr('transform', d => 'translate(' + x(d.key) + ',0)')
+    .attr('data-period', d => d.key).attr('aria-pressed', d => String(d.key === selectedPeriod))
+    .attr('aria-label', ({key, n}) => key + ' · ' + format(n) + ' 件')
+    .on('mouseenter.period focus.period', d => inspectPeriod(d.key))
+    .on('mouseleave.period blur.period', () => inspectPeriod());
+  svgButton(marks, d => pinPeriod(d.key));
+  marks.select('circle').attr('cy', d => y(d.n));
+  marks.select('text').attr('y', d => y(d.n) - 13).text(d => format(d.n));
+}
+
+function tableSection(table, tag) {
+  return table.selectAll(tag).data([null]).join(tag);
 }
 
 function renderMatrix(id, matrix, totals, summary) {
-  const table = $(id);
-  table.tHead?.remove();
-  table.tBodies[0]?.remove();
-  table.tFoot?.remove();
+  const table = selection(id);
   const slots = [...periods, unknown];
-  const heading = table.createTHead().insertRow();
-  for (const title of [id === 'heatmapDP' ? '行政區' : '案類', ...slots, '合計']) {
-    const th = element('th');
-    if (slots.includes(title)) {
-      const button = element('button', title);
-      button.setAttribute('aria-pressed', 'false');
-      button.dataset.period = title;
-      button.addEventListener('click', () => pinPeriod(title));
-      th.append(button);
-    } else {
-      th.textContent = title;
-    }
-    th.scope = 'col';
-    heading.append(th);
+  const isDistrict = id === 'heatmapDP';
+  const control = isDistrict ? areaSelect : typeSelect;
+  const labels = [isDistrict ? '行政區' : '案類', ...slots, '合計'];
+  const heading = tableSection(table, 'thead').selectAll('tr').data([null]).join('tr');
+  const headers = heading.selectAll('th').data(labels, d => d).join('th').attr('scope', 'col');
+  headers.filter(d => !slots.includes(d)).text(d => d);
+  headers.filter(d => slots.includes(d)).selectAll('button').data(d => [d]).join('button')
+    .attr('type', 'button').attr('aria-pressed', d => String(d === selectedPeriod))
+    .attr('data-period', d => d).text(d => d).on('click.select', d => pinPeriod(d));
+
+  const {shade} = useBands(Object.values(matrix).flatMap(Object.values));
+  const rows = Object.entries(matrix).map(([label, counts]) => ({label, counts, n: totals[label]}));
+  const body = tableSection(table, 'tbody').selectAll('tr').data(rows, d => d.label).join('tr')
+    .attr('data-area', d => isDistrict ? d.label : null);
+  const buttons = body.selectAll('th').data(d => [d]).join('th').attr('scope', 'row')
+    .selectAll('button').data(d => [d]).join('button').attr('type', 'button')
+    .attr('data-row', d => d.label).attr('aria-pressed', d => String(control.value === d.label))
+    .text(d => d.label).on('click.select', function ({label}) {
+      toggle(control, label);
+      this.focus({preventScroll: true});
+    });
+  if (isDistrict) inspectAreas(buttons, d => d.label);
+  function cells(row, tinted) {
+    row.selectAll('td').data(d => [...slots.map(key => ({key, n: d.counts[key]})), {key: '', n: d.n}],
+      d => d.key).join('td').attr('data-period', d => d.key || null)
+      .style('background-color', d => tinted && d.key ? shade(d.n).fill : null)
+      .style('color', d => tinted && d.key ? shade(d.n).ink : null)
+      .text(d => format(d.n));
   }
-  const body = table.createTBody();
-  const bands = countBands(Math.max(...Object.values(matrix).flatMap(Object.values)));
-  const select = id === 'heatmapDP' ? areaSelect : typeSelect;
-  function addRow(section, label, counts, total) {
-    const row = section.insertRow();
-    const th = element('th');
-    if (section === body) {
-      const button = element('button', label);
-      button.dataset.row = label;
-      button.setAttribute('aria-pressed', String(select.value === label));
-      button.addEventListener('click', () => {
-        toggle(select, label);
-        table.querySelector('[data-row="' + CSS.escape(label) + '"]').focus({preventScroll: true});
-      });
-      if (select === areaSelect) {
-        row.dataset.area = label;
-        inspectArea(button, label);
-      }
-      th.append(button);
-    } else {
-      th.textContent = label;
-    }
-    th.scope = 'row';
-    row.append(th);
-    for (const period of slots) {
-      const cell = row.insertCell();
-      const n = counts[period];
-      cell.textContent = format(n);
-      cell.dataset.period = period;
-      if (section === body) {
-        const {fill, ink} = bandFor(n, bands);
-        cell.style.backgroundColor = fill;
-        cell.style.color = ink;
-      }
-    }
-    row.insertCell().textContent = format(total);
-  }
-  for (const [label, counts] of Object.entries(matrix)) addRow(body, label, counts, totals[label]);
-  addRow(table.createTFoot(), '合計', summary.byPeriod, summary.total);
+  cells(body, true);
+  const foot = tableSection(table, 'tfoot').selectAll('tr')
+    .data([{label: '合計', counts: summary.byPeriod, n: summary.total}]).join('tr');
+  foot.selectAll('th').data(d => [d.label]).join('th').attr('scope', 'row').text(d => d);
+  cells(foot, false);
 }
 
 function renderCalendar(summary) {
-  const table = $('calendar');
-  table.tHead?.remove();
-  table.tBodies[0]?.remove();
-  const head = table.createTHead().insertRow();
-  const headings = ['年份', ...Array.from({length: 12}, (_, i) => (i + 1) + '月'), '合計'];
-  for (const label of headings) {
-    const th = element('th', label);
-    th.scope = 'col';
-    head.append(th);
-  }
-  const body = table.createTBody();
-  const bands = countBands(Math.max(...Object.values(summary.months)), threshold);
-  for (const [year, total] of Object.entries(summary.years)) {
-    const row = body.insertRow();
-    const title = element('th', year);
-    title.scope = 'row';
-    row.append(title);
-    for (let m = 1; m <= 12; m++) {
+  const table = selection('calendar');
+  const head = tableSection(table, 'thead').selectAll('tr').data([null]).join('tr');
+  const months = d3.range(1, 13);
+  head.selectAll('th').data(['年份', ...months.map(m => m + '月'), '合計']).join('th')
+    .attr('scope', 'col').text(d => d);
+  const {shade} = useBands(Object.values(summary.months), threshold);
+  const rows = tableSection(table, 'tbody').selectAll('tr').data(entries(summary.years), d => d.key).join('tr');
+  rows.selectAll('th').data(d => [d.key]).join('th').attr('scope', 'row').text(d => d);
+
+  const cells = rows.selectAll('td').data(({key: year, n: total}) => [
+    ...months.map(m => {
       const key = year + '-' + String(m).padStart(2, '0');
-      const cell = row.insertCell();
-      const n = summary.months[key];
-      if (n === undefined) {
-        cell.setAttribute('aria-label', '篩選範圍外');
-      } else if (!n) {
-        cell.textContent = '—';
-        cell.setAttribute('aria-label', '未公開或無資料');
-      } else {
-        const {fill, ink} = bandFor(n, bands);
-        const month = element('button', format(n));
-        month.dataset.month = key;
-        month.setAttribute('aria-label', key + ' · 公開 ' + format(n) + ' 件');
-        month.style.color = ink;
-        month.style.backgroundColor = fill;
-        month.addEventListener('click', () => {
-          chooseYear(key);
-          $('zoomOut').focus();
-        });
-        cell.append(month);
-      }
-    }
-    row.insertCell().textContent = format(total);
-  }
+      return {key, n: summary.months[key]};
+    }),
+    {key: '', n: total}
+  ], d => d.key).join('td').attr('aria-label', d => d.key && !d.n
+    ? d.n === undefined ? '篩選範圍外' : '未公開或無資料' : null);
+  cells.selectAll('span').data(d => !d.key || d.n === 0 ? [d] : []).join('span')
+    .text(d => format(d.n));
+  cells.selectAll('button').data(d => d.key && d.n ? [d] : [], d => d.key).join('button')
+    .attr('type', 'button').attr('data-month', d => d.key)
+    .attr('aria-label', ({key, n}) => key + ' · 公開 ' + format(n) + ' 件')
+    .style('color', d => shade(d.n).ink).style('background-color', d => shade(d.n).fill)
+    .text(d => format(d.n))
+    .on('click.select', ({key}) => {
+      chooseYear(key);
+      $('zoomOut').focus();
+    });
 }
 
 function most(counts) {
   const entries = Object.entries(counts).filter(([name]) => name !== unknown);
-  const n = Math.max(...entries.map(([, value]) => value));
+  const n = d3.max(entries, ([, value]) => value);
   if (!n) return published ? '無公開值' : '無資料';
   const tied = entries.filter(([, value]) => value === n);
   const label = tied.length === 1 ? tied[0][0] : tied.length + ' 項並列';
@@ -482,6 +473,7 @@ async function load(name) {
 const published = document.documentElement.hasAttribute('data-summary');
 
 async function start() {
+  if (d3?.version !== '5.16.0') throw Error('需要本機隨附的 D3.js 5.16.0。');
   const local = published ? null : await import('./data.mjs');
   const names = published ? ['summary.json'] : local.sources;
   const [geo, ...files] = await Promise.all(['Taipei.json', ...names].map(load));
@@ -552,8 +544,8 @@ async function start() {
 }
 
 start().catch(error => {
-  const hint = published ? '請確認 summary.json 與 Taipei.json 均可讀取。'
-    : '請用 HTTP 伺服器開啟，確認六份 CSV 與 Taipei.json 都在同一目錄，再重新整理。';
+  const hint = published ? '請確認 D3.js、summary.json 與 Taipei.json 均可讀取。'
+    : '請用 HTTP 伺服器開啟，確認 D3.js、六份 CSV 與 Taipei.json 均可讀取。';
   $('loading').textContent = '資料載入失敗。' + hint + error.message;
   $('loading').setAttribute('role', 'alert');
   $('retry').hidden = false;

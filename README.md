@@ -4,7 +4,7 @@
 
 Explore historical Taipei incident counts by district, category and time. The public build publishes thresholded monthly aggregates; the local version supports daily filters and two-hour charts.
 
-從行政區地圖、分區件數、歷年與月份長條圖探索臺北市六份歷史資料。這不是即時通報、個人查詢或地區風險評分。所有圖表在瀏覽器計算，不依賴外部圖表服務。
+從行政區地圖、分區件數、歷年與月份長條圖探索臺北市六份歷史資料。這不是即時通報、個人查詢或地區風險評分。圖表使用原版 **D3.js 5.16.0** 在瀏覽器內繪製，不連線至 CDN 或外部圖表服務。
 
 | 用途 | 篩選與圖表 | 匯出 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Explore historical Taipei incident counts by district, category and time. The pu
 
 - 在地圖與分區清單移動滑鼠或用 Tab 聚焦，兩處會一起標記。用 Enter、空白鍵或點擊選區，再選一次取消。色階數字是當下的件數範圍，會隨篩選改變。
 - 地圖與分區清單保留同期間、同案類的全市比較；案類圖保留同期間、同區的所有案類。這兩個比較區不會因選取自身而把其他選項顯示成零。摘要、時間圖表及 CSV 則依照完整篩選。
-- 選一年會展開各月。點選月份縮小日期範圍，再點一次或按「回到該年」返回。單月狀態下，月份長條圖仍提供全年脈絡，框線標出所選月份；摘要與報表仍只統計所選月份。
+- 年度與月度圖左側刻度為件數，從零起算。不同篩選會更新尺度；手機可左右滑動。選一年會展開各月。點選月份縮小日期範圍，再點一次或按「回到該年」返回。單月狀態下，月份長條圖仍提供全年脈絡，框線標出所選月份；摘要與報表仍只統計所選月份。
 - 本機模式可點折線圖或熱圖欄名，同步標記兩表的對應時段；不會更改篩選或下載件數。點熱圖列名可切換行政區與案類。手機上可左右滑動時間軸和表格。
 
 ## 公開月報：從建置到試用
@@ -86,22 +86,27 @@ CSV 使用含 BOM 的 UTF-8。欄位為起日、迄日、案類、行政區、�
 
 ## 安全發佈與公開範圍
 
-[建置程式](build-pages.mjs)建立全新的 `dist/`，既有目錄不覆寫；要另建預覽可執行 `node build-pages.mjs preview`。公開版只包含 `index.html`、`styles.css`、`main.js`、`aggregate.mjs`、只保留區名與區界多邊形的 `Taipei.json`，以及 `summary.json`。不打包原始 CSV、本機讀取器、地址、個案編號或案件座標。
+[建置程式](build-pages.mjs)建立全新的 `dist/`，既有目錄不覆寫；要另建預覽可執行 `node build-pages.mjs preview`。公開版只包含 `index.html`、`styles.css`、`main.js`、`aggregate.mjs`、只保留區名與區界多邊形的 `Taipei.json`、`summary.json`，以及 `vendor/` 內的 D3 瀏覽器檔和授權文字。不打包原始 CSV、本機讀取器、地址、個案編號或案件座標。
 
 - `summary.json` 採第 2 版格式，固定最低門檻 5。每列只有 `[YYYYMM, 案類代碼, 行政區代碼, 達門檻件數]`；不包含日、時段、低於門檻的件數、原始總計或其他可能補回隱匿值的交叉表。
 - 月報載入失敗、版本不正確或低於門檻時會顯示錯誤，不會改抓原始 CSV。沒有可公開值時停用下載。
 - 這是降低揭露程度的做法，不是正式匿名化保證。公開 Git 儲存庫既有原始資料與歷史並未因此移除。請勿比對或推測特定個案。
 - GitHub Pages 的 **Settings → Pages → Source** 必須選 **GitHub Actions**，不要發佈根目錄。到 **Actions → Verify and publish Pages**，在 `main` 手動執行。[工作流程](.github/workflows/pages.yml) 先執行資料與介面測試，成功後才發佈 `dist/`；一般 push 不觸發部署。
 
+## D3.js 與授權
+
+- [D3.js v5.16.0](https://github.com/d3/d3/releases/tag/v5.16.0) 是 npm 的最後一個 v5 穩定版。`vendor/` 內的 [瀏覽器檔](vendor/d3.v5.16.0.min.js) 和 [BSD-3-Clause 授權原文](vendor/d3-v5.16.0.LICENSE.txt) 逐位元組來自[官方 npm 套件](https://registry.npmjs.org/d3/-/d3-5.16.0.tgz)。瀏覽器與測試均核對固定版本，測試另核對 SHA-256；不需執行第三方安裝腳本。內容安全政策限制腳本與資料為同來源，不允許 eval。第三方授權僅適用於該套件。
+- D3 的投影與路徑產生器繪製十二行政區，線性及級距尺度計算長條、刻度與熱圖色階，資料連接更新年／月圖、分區、案類與時段。篩選欄保留原生表單，熱圖保留可用鍵盤與輔助技術閱讀的表格。公開資料整理、門檻與 CSV 不依賴 D3。
+
 ## 驗證與貢獻
 
-資料測試只需 Node.js 22 以上。測試獨立重算可公開組合，檢查建置檔案清單、月報門檻、重複欄位、篩選與 CSV 合計：
+資料測試只需 Node.js 22 以上。測試獨立重算可公開組合，檢查建置檔案清單、月報門檻、重複欄位、篩選、CSV 合計及 D3 版本與檔案完整性：
 
 ```sh
 node --test tests/*.test.mjs
 ```
 
-進階介面測試使用 Python Playwright，自行啟動伺服器，驗證桌機與手機尺寸的篩選、鍵盤選區、月份切換、重載、CSV、空集合和載入失敗：
+進階介面測試使用 Python Playwright，自行啟動伺服器，驗證桌機與手機尺寸的篩選、十二區鍵盤操作、座標軸、月份切換、重載、CSV、空集合和載入失敗：
 
 ```sh
 python3 -m pip install playwright

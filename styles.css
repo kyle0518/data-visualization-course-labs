@@ -82,33 +82,46 @@ select, input { width: 100%; color: var(--ink); font-size: .94rem; font-weight: 
 #mapHint { font-size: .93rem; }
 .ranking { display: grid; align-content: space-evenly; gap: 2px; }
 .ranking button { display: grid; width: 100%; grid-template-columns: 3.8em minmax(0,1fr) 3em; align-items: center; gap: 4px; padding: 3px 6px; text-align: left; font-size: .87rem; font-weight: 500; }
-.ranking button, .trend button { border: 1px solid transparent; min-height: 36px; }
-.ranking button:hover, .ranking button.inspecting, .trend button:hover { background: #edf6f5; border-color: #a4c8c5; }
-.ranking button[aria-pressed="true"], .trend button[aria-pressed="true"] { background: #fff5df; border-color: #ae5d17; font-weight: 750; }
+.ranking button { border: 1px solid transparent; min-height: 36px; }
+.ranking button:hover, .ranking button.inspecting { background: #edf6f5; border-color: #a4c8c5; }
+.ranking button[aria-pressed="true"] { background: #fff5df; border-color: #ae5d17; font-weight: 750; }
 .ranking b { text-align: right; font-weight: 700; }
-.ranking span { background: #e9eeef; height: 7px; border-radius: 2px; overflow: hidden; }
-.ranking i { display: block; height: 100%; background: #338d8c; border-radius: inherit; }
+.rank-plot { display: block; width: 100%; height: 7px; border-radius: 2px; }
+.rank-rail { fill: #e9eeef; }
+.rank-bar { fill: #338d8c; }
 #barchart { margin-top: 12px; }
 #barchart button { grid-template-columns: 5.5em minmax(0,1fr) 3.6em; font-size: .93rem; min-height: 41px; }
-#barchart span { height: 11px; }
-#barchart i { background: #346b98; }
+#barchart .rank-plot { height: 11px; }
+#barchart .rank-bar { fill: #346b98; }
 
-/* Keep a continuous, horizontally scrollable time axis on small screens. */
-.trend { display: flex; gap: 3px; height: 170px; margin-top: 14px; overflow: auto; padding: 4px 2px; scrollbar-width: thin; background: repeating-linear-gradient(to top, #ebf0f1 0 1px, transparent 1px 32px) 0 -22px; }
-.trend button { display: flex; flex: 1 0 39px; flex-direction: column; padding: 2px 0; justify-content: end; align-items: center; gap: 4px; font-size: .78rem; text-wrap: nowrap; background: transparent; }
-.trend button:focus-visible { outline-offset: -3px; }
-.trend button span { color: var(--muted); }
-.trend i { background: #13776f; width: min(58%, 55px); border-radius: 4px 4px 0 0; }
+/* Numeric axes and marks are SVG; overflow is contained on small screens. */
+.trend { margin-top: 11px; overflow: auto; scrollbar-width: thin; }
+.trend svg { display: block; width: 100%; min-width: var(--min-chart-width, 340px); max-height: 176px; }
+.trend-axis, .period-axis { color: var(--muted); }
+.trend-axis text, .period-axis text { fill: currentColor; font: 12px sans-serif; }
+.trend-axis--y .tick line, .period-axis--y .tick line { stroke: #d5e0e2; stroke-dasharray: 3 3; }
+.trend-axis .domain, .period-axis .domain { stroke: #a9bdc1; }
+.trend-mark, .period-mark { cursor: pointer; }
+.trend-hit { fill: transparent; }
+.trend-bar { fill: #13776f; pointer-events: none; }
+.trend-value { fill: var(--ink); text-anchor: middle; font-size: 12px; font-weight: 700; pointer-events: none; }
+.trend-axis, .period-axis, .period-area, .period-line { pointer-events: none; }
+.trend-mark:hover .trend-hit, .trend-mark[aria-pressed=true] .trend-hit, .trend-mark:focus-visible .trend-hit {
+  fill: #ffc87524; stroke: #b85413; stroke-width: 2px;
+}
+.trend-mark[aria-pressed=true] .trend-bar { fill: #9b4208; }
+.trend-mark:focus-visible { outline: none; }
 #trendSummary, #periodDetail { color: var(--teal); font-size: .88rem; font-weight: 700; margin-top: 10px; }
 .table-wrap { overflow: auto; scrollbar-width: thin; }
 #linechart { display: block; width: 100%; min-width: 810px; margin: 12px 0 0; }
-#linechart text { text-anchor: middle; fill: var(--ink); font-size: 14px; font-weight: 650; }
-#linechart g { cursor: pointer; }
-#linechart rect { fill: transparent; }
-#linechart circle { fill: white; stroke: #13776f; stroke-width: 3; }
-#linechart g.inspecting rect, #linechart g:focus-visible rect { fill: #fcb9532b; stroke: #b85413; stroke-width: 1.5; }
-#linechart g.inspecting circle { fill: #faad40; stroke: #16364c; }
-#linechart g:focus-visible { outline: none; }
+.period-line { stroke: #13776f; stroke-width: 3; fill: none; }
+.period-area { fill: #e2f3ef; }
+.period-mark text { text-anchor: middle; fill: var(--ink); font-size: 14px; font-weight: 650; }
+.period-mark rect { fill: transparent; }
+.period-mark circle { fill: white; stroke: #13776f; stroke-width: 3; }
+.period-mark.inspecting rect, .period-mark:focus-visible rect { fill: #fcb9532b; stroke: #b85413; stroke-width: 1.5; }
+.period-mark.inspecting circle { fill: #faad40; stroke: #16364c; }
+.period-mark:focus-visible { outline: none; }
 .chart-help { border-top: 1px solid var(--line); padding-top: 12px; }
 table { min-width: 970px; width: 100%; border-spacing: 3px; font-size: .84rem; }
 caption { text-align: left; padding: 20px 0 9px; font-weight: 700; font-size: .98rem; }
@@ -160,9 +173,8 @@ footer p { margin-top: 6px; }
   .legend span::after { content: " 件"; display: inline; }
   .legend span { display: block; }
   .legend span::before { display: block; margin-bottom: 3px; }
-  .link, th button, #barchart button, .trend button { min-height: 44px; }
+  .link, th button, #barchart button { min-height: 44px; }
   th button { min-width: 44px; }
-  .trend button { flex-basis: 48px; }
 }
 @media (max-width: 360px) {
   .tools { gap: 7px; }
@@ -191,3 +203,5 @@ footer p { margin-top: 6px; }
 #calendar td:last-child { color: var(--ink); }
 #calendar button { padding: 0; width: 100%; display: block; min-height: 44px; background: transparent; border: 0; border-radius: 4px; }
 #calendar button:hover, #calendar button:focus-visible { box-shadow: inset 0 0 0 3px var(--gold); }
+
+.chart-credit { color: var(--muted); font-size: .82rem; }

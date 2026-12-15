@@ -1,5 +1,7 @@
 # 臺北市案件分布 · Taipei incident explorer
 
+**[Live Demo →](https://kyle0518.github.io/Visual-Analysis-Application-for-Criminals-in-Taipei/)** · 公開月報，只加總達到展示門檻的件數。
+
 Explore historical Taipei incident counts by district, category and time. The public build publishes thresholded monthly aggregates; the local version supports daily filters and two-hour charts.
 
 從行政區地圖、分區件數、歷年與月份長條圖探索臺北市六份歷史資料。這不是即時通報、個人查詢或地區風險評分。所有圖表在瀏覽器計算，不依賴外部圖表服務。

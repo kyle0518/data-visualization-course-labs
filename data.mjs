@@ -87,7 +87,35 @@ export function prepare(csvFiles, districts) {
   const dates = [...new Set(records.map(r => r.date))].sort();
   const types = [...new Set(records.map(r => r.type))];
   const areas = records.some(r => r.district === unknown) ? [...districts, unknown] : districts;
-  return {records, types, areas, rejected, min: dates[0], max: dates.at(-1)};
+  return {records, types, areas, rejected, count: records.length, min: dates[0], max: dates.at(-1)};
+}
+
+// Stable IDs in the exported snapshot. An unrecognized category or district
+// must be reviewed before publishing, never copied from arbitrary CSV text.
+export const categories = ['自行車竊盜', '住宅竊盜', '汽車竊盜', '機車竊盜', '強盜', '搶奪'];
+export const districts = ['北投區', '士林區', '內湖區', '中山區', '大同區', '松山區',
+  '南港區', '中正區', '信義區', '萬華區', '大安區', '文山區'];
+
+export function fromSnapshot(snapshot) {
+  const {version, rejected, groups} = snapshot;
+  if (version !== 1 || !Array.isArray(groups) || !groups.length
+      || !Number.isSafeInteger(rejected) || rejected < 0) throw Error('彙整資料格式不符');
+  const slots = [...periods, unknown];
+  let count = 0;
+  const records = groups.map(group => {
+    if (!Array.isArray(group) || group.length !== 5 || !group.every(Number.isSafeInteger)) {
+      throw Error('彙整欄位格式不符');
+    }
+    const [day, type, area, slot, n] = group;
+    if (day < 0 || day > 100000 || !categories[type] || !districts[area] || !slots[slot] || n < 1) {
+      throw Error('彙整資料超出範圍');
+    }
+    count += n;
+    return {date: new Date(day * 86400000).toISOString().slice(0, 10),
+      type: categories[type], district: districts[area], period: slots[slot], count: n};
+  });
+  const dates = records.map(r => r.date).sort();
+  return {records, types: categories, areas: districts, rejected, count, min: dates[0], max: dates.at(-1)};
 }
 
 function zeros(labels) {
@@ -110,13 +138,14 @@ export function summarize(data, {from, to, type = '', district = ''}) {
   for (const r of data.records) {
     if (r.date < from || r.date > to || (type && r.type !== type)
         || (district && r.district !== district)) continue;
-    total++;
-    byArea[r.district]++;
-    byType[r.type]++;
-    byPeriod[r.period]++;
-    areaHours[r.district][r.period]++;
-    typeHours[r.type][r.period]++;
-    years[r.date.slice(0, 4)]++;
+    const n = r.count ?? 1;
+    total += n;
+    byArea[r.district] += n;
+    byType[r.type] += n;
+    byPeriod[r.period] += n;
+    areaHours[r.district][r.period] += n;
+    typeHours[r.type][r.period] += n;
+    years[r.date.slice(0, 4)] += n;
   }
   return {total, byArea, byType, byPeriod, areaHours, typeHours, years};
 }

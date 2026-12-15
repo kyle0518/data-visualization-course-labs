@@ -1,4 +1,4 @@
-import {sources, periods, unknown, prepare, summarize, reportCSV} from './data.mjs';
+import {sources, periods, unknown, prepare, fromSnapshot, summarize, reportCSV} from './data.mjs';
 
 const $ = id => document.getElementById(id);
 const format = n => n.toLocaleString('zh-TW');
@@ -254,10 +254,16 @@ async function load(name) {
   return response.text();
 }
 
+// The Pages build explicitly opts into pre-aggregated data. A missing snapshot
+// is an error, not permission to fetch the raw address CSVs as a fallback.
+const published = document.documentElement.hasAttribute('data-summary');
+
 async function start() {
-  const [geo, ...files] = await Promise.all(['Taipei.json', ...sources].map(load));
+  const names = published ? ['summary.json'] : sources;
+  const [geo, ...files] = await Promise.all(['Taipei.json', ...names].map(load));
   const {features} = JSON.parse(geo);
-  data = prepare(files, features.map(f => f.properties.TNAME));
+  data = published ? fromSnapshot(JSON.parse(files[0]))
+    : prepare(files, features.map(f => f.properties.TNAME));
   for (const input of [from, to]) {
     input.min = data.min;
     input.max = data.max;
@@ -282,7 +288,7 @@ async function start() {
     chooseYear('');
   });
   $('coverage').textContent = data.min + ' 至 ' + data.max + ' · ' + data.types.length + ' 種案類';
-  $('quality').textContent = '原始 ' + format(data.records.length + data.rejected) + ' 筆，其中 ' +
+  $('quality').textContent = '原始 ' + format(data.count + data.rejected) + ' 筆，其中 ' +
     data.rejected + ' 筆缺少可判讀的日期或案類，未納入統計。無法判讀的時段仍計入總件數。';
   buildMap(features);
   const query = new URLSearchParams(location.search);
@@ -297,6 +303,8 @@ async function start() {
 }
 
 start().catch(error => {
-  $('loading').textContent = '資料載入失敗。請用 HTTP 伺服器開啟，確認六份 CSV 與 Taipei.json 都在同一目錄，再重新整理。' + error.message;
+  const hint = published ? '請確認 summary.json 與 Taipei.json 均可讀取。'
+    : '請用 HTTP 伺服器開啟，確認六份 CSV 與 Taipei.json 都在同一目錄，再重新整理。';
+  $('loading').textContent = '資料載入失敗。' + hint + error.message;
   $('loading').setAttribute('role', 'alert');
 });

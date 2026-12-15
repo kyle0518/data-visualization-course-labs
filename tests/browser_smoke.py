@@ -1,4 +1,5 @@
 """Optional browser regression test; serves the existing files on loopback only."""
+import argparse
 import csv
 import io
 import os
@@ -22,6 +23,8 @@ def smoke(browser, url, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     page.set_default_timeout(5000)
     errors = []
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/*", lambda route: route.continue_()
                if route.request.url.startswith(url) else route.abort())
@@ -33,6 +36,9 @@ def smoke(browser, url, width, height):
     export = page.locator("#export")
     expect(total).to_have_text("8,773")
     expect(page.locator("#map path")).to_have_count(12)
+    expect(page.locator("#quality")).to_contain_text("8,774")
+    if url.endswith("/dist/"):
+        assert url + "summary.json" in requests
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     if os.getenv("SCREENSHOT_DIR"):
         path = Path(os.environ["SCREENSHOT_DIR"]) / f"taipei-{width}.png"
@@ -78,19 +84,31 @@ def smoke(browser, url, width, height):
     page.reload()
     expect(page.locator("#loading")).to_contain_text("資料載入失敗")
     expect(export).to_be_disabled()
+    if url.endswith("/dist/"):
+        page.route("**/summary.json", lambda route: route.abort())
+        page.unroute("**/Taipei.json")
+        page.reload()
+        expect(page.locator("#loading")).to_contain_text("資料載入失敗")
+        assert not any(".csv" in u for u in requests), requests
     assert not errors, errors
     page.close()
     print(f"{width}x{height}: OK")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dist", action="store_true", help="verify the address-free Pages build")
+    static = parser.parse_args().dist
+    if static:
+        assert (ROOT / "dist/index.html").is_file(), "run node build-pages.mjs first"
     handler = partial(QuietHandler, directory=ROOT)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as p:
         Thread(target=server.serve_forever, daemon=True).start()
         browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
             for size in [(1240, 920), (390, 844)]:
-                smoke(browser, f"http://127.0.0.1:{server.server_port}/", *size)
+                url = f"http://127.0.0.1:{server.server_port}/"
+                smoke(browser, url + ("dist/" if static else ""), *size)
         finally:
             browser.close()
             server.shutdown()

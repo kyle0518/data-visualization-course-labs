@@ -48,14 +48,29 @@ CSV 使用含 BOM 的 UTF-8。欄位為起日、迄日、案類、行政區、�
 - 每筆有效紀錄計一次，不按人口或面積校正。2013 和 2014 年各僅一筆，六類檔案起訖不同，不宜直接把年度落差解讀為治安變化。
 - 原始 8,774 筆中，機車竊盜有一筆日期為 `110420`，不符合民國七碼 `YYYMMDD`。不推測年份或日期，因此排除該筆並顯示排除數量。
 - 發生時段依中點歸入兩小時區段，跨午夜會接續計算，例如 `23~01` 歸入 `00–02`。日期仍以原始紀錄為準。`00-002` 和 `04~60` 兩筆的時段無法判讀，保留在件數與「未分類」欄。
-- 行政區取自原始地點中的區名，區界取自 [Taipei.json](Taipei.json)。瀏覽器會讀取原始 CSV；只在彙整結果和下載檔移除地址，並非存取限制。不要把靜態伺服器當作保護敏感原始檔案的機制。
+- 行政區取自原始地點中的區名，區界取自 [Taipei.json](Taipei.json)。直接從專案根目錄開啟時，瀏覽器會讀取原始 CSV。公開展示請用下方建置流程，避免把逐案地址放進網站。公開 Git 儲存庫既有的原始檔與歷史不會因此改變。
+
+## 發佈不含地址的展示版
+
+從根目錄使用 Node.js 22 以上建置，再預覽獨立的 `dist/` 目錄。無需 npm 套件：
+
+```sh
+node build-pages.mjs
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
+```
+
+開啟 [預覽頁](http://127.0.0.1:8000/)。建置訊息應為 `8773 cases in 8588 groups, no source CSVs`。目標目錄必須尚不存在；若要另建新的預覽，可執行 `node build-pages.mjs preview`。
+
+- `dist/` 僅含網頁程式、保留區名與區界的 `Taipei.json`，以及 `summary.json`。後者按日期、案類、行政區及兩小時時段分組，每組只保留四個數值代碼與件數，不放地址、逐案編號或原始 CSV。未知案類或行政區會使建置停止，請先檢查分類設定。
+- 日期和時段仍可篩選到單筆件數，這是分區彙總，並未套用小樣本隱匿。展示版缺少彙總檔時會顯示錯誤，不會嘗試回頭下載原始 CSV。
+- GitHub Pages 請在 **Settings → Pages → Source** 選 **GitHub Actions**，不要選擇直接發佈專案根目錄。再到 **Actions → Verify and publish Pages**，在 `main` 手動執行。[工作流程](.github/workflows/pages.yml) 先跑資料及瀏覽器測試，只在成功後發佈 `dist/`；一般 push 不會觸發這個流程。
 
 ## 驗證與貢獻
 
 資料測試只需 Node.js 22 以上：
 
 ```sh
-node --test tests/data.test.mjs
+node --test tests/*.test.mjs
 ```
 
 進階介面測試使用 Python Playwright，自行在本機啟動伺服器，驗證桌機與手機尺寸的篩選、鍵盤選區、重新整理、CSV、空集合和載入失敗：
@@ -64,6 +79,10 @@ node --test tests/data.test.mjs
 python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 tests/browser_smoke.py
+# 已建置 dist/ 時，測試展示版並確認瀏覽器未請求 CSV
+python3 tests/browser_smoke.py --dist
 ```
 
 已安裝 Chromium 時可用 `CHROMIUM_PATH` 指定執行檔。若要擴充資料，先更新 [data.mjs](data.mjs) 的檔名清單，確認欄位有「發生日期、案類、發生地點、發生時段」。提交變更時請附來源與涵蓋日期，並以獨立統計更新測試基準；每個篩選組合的分類、分區、年份及時段加總都應與畫面總件數一致。
+
+專案根目錄目前沒有整體授權檔；資料來源與適用條款請以原提供機關為準。

@@ -28,15 +28,28 @@ def smoke(browser, url, width, height):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/*", lambda route: route.continue_()
                if route.request.url.startswith(url) else route.abort())
+    public = url.endswith("/dist/")
     page.goto(url)
     total = page.locator("#total")
     year = page.locator("#selectYearButton")
     district = page.locator("#district")
     kind = page.locator("#selectCaseButton")
     export = page.locator("#export")
-    expect(total).to_have_text("8,773")
+    expect(total).to_have_text("3,948" if public else "8,773")
     expect(page.locator("#map path")).to_have_count(12)
-    expect(page.locator("#quality")).to_contain_text("8,774")
+    expect(page.locator("#legend span")).to_have_count(6)
+    expect(page.locator("#areaRanking button")).to_have_count(12)
+    expect(page.locator("#from")).to_have_attribute("type", "month" if public else "date")
+    if public:
+        expect(page.locator("#release")).to_contain_text("至少 5 件")
+        expect(page.locator("#monthlyPanel")).to_be_visible()
+        expect(page.locator("#timePanel")).to_be_hidden()
+        expect(page.locator("#calendar tbody tr")).to_have_count(8)
+        assert "8,773" not in page.locator("body").inner_text()
+    else:
+        expect(page.locator("#quality")).to_contain_text("8,774")
+        expect(page.locator("#timePanel")).to_be_visible()
+        expect(page.locator("#monthlyPanel")).to_be_hidden()
     if url.endswith("/dist/"):
         assert url + "summary.json" in requests
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
@@ -44,52 +57,97 @@ def smoke(browser, url, width, height):
         path = Path(os.environ["SCREENSHOT_DIR"]) / f"taipei-{width}.png"
         page.screenshot(path=path, full_page=True)
     year.select_option("2018")
-    expect(total).to_have_text("1,703")
+    expect(total).to_have_text("959" if public else "1,703")
     kind.select_option("自行車竊盜")
-    expect(total).to_have_text("312")
+    expect(total).to_have_text("98" if public else "312")
     area = page.locator('#map path[data-area="大安區"]')
+    area.focus()
+    expect(page.locator("#mapHint")).to_contain_text("大安區")
+    expect(page.locator('#areaRanking [data-area="大安區"].inspecting')).to_have_count(1)
     area.press("Enter")
     expect(district).to_have_value("大安區")
-    expect(total).to_have_text("59")
-    assert "district=" in page.url and "2018-01-01" in page.url
+    expect(total).to_have_text("39" if public else "59")
+    assert "district=" in page.url and "2018-01" in page.url
+    expect(page.locator("#topDistrict")).to_contain_text("39.8%" if public else "18.9%")
+    expect(page.locator('#map path[data-area="中山區"]')).to_have_attribute(
+        "aria-label", "中山區 · 17 件" if public else "中山區 · 36 件")
+    expect(page.locator('#barchart [data-key="住宅竊盜"]')).to_contain_text("37" if public else "54")
     page.reload()
-    expect(total).to_have_text("59")
-    expect(page.locator("#linechart circle")).to_have_count(12)
-    for table in ("#heatmapDP", "#heatmapCP"):
-        expect(page.locator(table + " tfoot td:last-child")).to_have_text("59")
+    expect(total).to_have_text("39" if public else "59")
+    expect(year).to_have_value("2018")
+    expect(page.locator("#monthTrend button")).to_have_count(12)
+    if public:
+        expect(page.locator("#calendar tbody button")).to_have_count(5)
+        expect(page.locator("#calendar tbody td:last-child")).to_have_text("39")
+        expect(page.locator("#linechart circle")).to_have_count(0)
+    else:
+        expect(page.locator("#linechart circle")).to_have_count(12)
+        point = page.locator('#linechart [data-period="16–18"]')
+        point.press("Enter")
+        expect(page.locator("#periodDetail")).to_contain_text("8 件")
+        for table in ("#heatmapDP", "#heatmapCP"):
+            expect(page.locator(table + " tfoot td:last-child")).to_have_text("59")
+            expect(page.locator(table + ' thead [aria-pressed="true"]')).to_have_text("16–18")
+        page.locator("#clearPeriod").click()
+        expect(point).to_have_attribute("aria-pressed", "false")
     expect(page.locator("#trend button")).to_have_count(1)
     with page.expect_download() as download:
         export.click()
     text = download.value.path().read_text(encoding="utf-8-sig")
     rows = list(csv.reader(io.StringIO(text)))
     assert len(rows) == 2
-    assert rows[1][:5] == ["2018-01-01", "2018-12-31", "自行車竊盜", "大安區", "59"]
-    assert sum(map(int, rows[1][5:])) == 59
+    if public:
+        assert rows[1] == ["2018-01", "2018-12", "自行車竊盜", "大安區", "39"]
+        page.locator('#calendar [data-month="2018-05"]').click()
+    else:
+        assert rows[1][:5] == ["2018-01-01", "2018-12-31", "自行車竊盜", "大安區", "59"]
+        assert sum(map(int, rows[1][5:])) == 59
+        page.locator("#monthTrend button").nth(4).click()
+    expect(total).to_have_text("10")
+    expect(page.locator("#from")).to_have_value("2018-05" if public else "2018-05-01")
+    expect(page.locator("#to")).to_have_value("2018-05" if public else "2018-05-31")
+    page.locator("#zoomOut").click()
+    expect(total).to_have_text("39" if public else "59")
     area.press("Space")
-    expect(total).to_have_text("312")
-    year.select_option("2013")
-    expect(total).to_have_text("0")
+    expect(total).to_have_text("98" if public else "312")
+    if public:
+        kind.select_option("強盜")
+        expect(total).to_have_text("—")
+        expect(page.locator("#emptyMessage")).to_contain_text("沒有可公開")
+    else:
+        year.select_option("2013")
+        expect(total).to_have_text("0")
     expect(export).to_be_disabled()
     expect(page.locator("#empty")).to_be_visible()
-    page.locator("#from").fill("2022-01-01")
+    page.locator("#from").fill("2022-01" if public else "2022-01-01")
     expect(page.locator("#error")).to_be_visible()
     expect(page.locator("#results")).to_be_hidden()
     page.locator("#reset").click()
-    expect(total).to_have_text("8,773")
+    expect(total).to_have_text("3,948" if public else "8,773")
     page.locator("#trend button").filter(has_text="2018").click()
-    expect(total).to_have_text("1,703")
+    expect(total).to_have_text("959" if public else "1,703")
     page.locator("#barchart button").filter(has_text="自行車竊盜").click()
-    expect(total).to_have_text("312")
+    expect(total).to_have_text("98" if public else "312")
+    page.locator('#areaRanking [data-area="大安區"]').click()
+    expect(total).to_have_text("39" if public else "59")
+    if public:
+        page.locator("#clearArea").click()
+    else:
+        page.locator('#heatmapDP [data-row="大安區"]').click()
+    expect(total).to_have_text("98" if public else "312")
     page.route("**/Taipei.json", lambda route: route.abort())
     page.reload()
     expect(page.locator("#loading")).to_contain_text("資料載入失敗")
     expect(export).to_be_disabled()
-    if url.endswith("/dist/"):
+    expect(page.locator("#retry")).to_be_visible()
+    page.unroute("**/Taipei.json")
+    page.locator("#retry").click()
+    expect(total).to_have_text("98" if public else "312")
+    if public:
         page.route("**/summary.json", lambda route: route.abort())
-        page.unroute("**/Taipei.json")
         page.reload()
         expect(page.locator("#loading")).to_contain_text("資料載入失敗")
-        assert not any(".csv" in u for u in requests), requests
+        assert not any(".csv" in u or u.endswith("/data.mjs") for u in requests), requests
     assert not errors, errors
     page.close()
     print(f"{width}x{height}: OK")
@@ -106,7 +164,7 @@ if __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
-            for size in [(1240, 920), (390, 844)]:
+            for size in [(1240, 920), (390, 844), (320, 720)]:
                 url = f"http://127.0.0.1:{server.server_port}/"
                 smoke(browser, url + ("dist/" if static else ""), *size)
         finally:

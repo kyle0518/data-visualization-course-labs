@@ -1,4 +1,6 @@
-// Shared by the browser and the dependency-free Node tests.
+// Local-only source readers. Never included in the public Pages artifact.
+import {periods, unknown} from './aggregate.mjs';
+export * from './aggregate.mjs';
 export const sources = [
   '臺北市自行車竊盜點位資訊-UTF8.csv',
   '臺北市住宅竊盜點位資訊-UTF8.csv',
@@ -7,12 +9,6 @@ export const sources = [
   '臺北市街頭隨機強盜案件點位資訊.csv',
   '臺北市街頭隨機搶奪案件點位資訊.csv',
 ];
-
-export const periods = Array.from({length: 12}, (_, i) => {
-  const hour = n => String(n).padStart(2, '0');
-  return hour(i * 2) + '–' + hour(i * 2 + 2);
-});
-export const unknown = '未分類';
 
 export function readCSV(text) {
   // Commas and line breaks in quoted fields are data, not separators.
@@ -88,79 +84,4 @@ export function prepare(csvFiles, districts) {
   const types = [...new Set(records.map(r => r.type))];
   const areas = records.some(r => r.district === unknown) ? [...districts, unknown] : districts;
   return {records, types, areas, rejected, count: records.length, min: dates[0], max: dates.at(-1)};
-}
-
-// Stable IDs in the exported snapshot. An unrecognized category or district
-// must be reviewed before publishing, never copied from arbitrary CSV text.
-export const categories = ['自行車竊盜', '住宅竊盜', '汽車竊盜', '機車竊盜', '強盜', '搶奪'];
-export const districts = ['北投區', '士林區', '內湖區', '中山區', '大同區', '松山區',
-  '南港區', '中正區', '信義區', '萬華區', '大安區', '文山區'];
-
-export function fromSnapshot(snapshot) {
-  const {version, rejected, groups} = snapshot;
-  if (version !== 1 || !Array.isArray(groups) || !groups.length
-      || !Number.isSafeInteger(rejected) || rejected < 0) throw Error('彙整資料格式不符');
-  const slots = [...periods, unknown];
-  let count = 0;
-  const records = groups.map(group => {
-    if (!Array.isArray(group) || group.length !== 5 || !group.every(Number.isSafeInteger)) {
-      throw Error('彙整欄位格式不符');
-    }
-    const [day, type, area, slot, n] = group;
-    if (day < 0 || day > 100000 || !categories[type] || !districts[area] || !slots[slot] || n < 1) {
-      throw Error('彙整資料超出範圍');
-    }
-    count += n;
-    return {date: new Date(day * 86400000).toISOString().slice(0, 10),
-      type: categories[type], district: districts[area], period: slots[slot], count: n};
-  });
-  const dates = records.map(r => r.date).sort();
-  return {records, types: categories, areas: districts, rejected, count, min: dates[0], max: dates.at(-1)};
-}
-
-function zeros(labels) {
-  return Object.fromEntries(labels.map(label => [label, 0]));
-}
-
-export function summarize(data, {from, to, type = '', district = ''}) {
-  if (!from || !to || from > to || from < data.min || to > data.max) {
-    throw RangeError('請選擇資料範圍內的日期，且起日不能晚於迄日。');
-  }
-  const slots = [...periods, unknown];
-  const matrix = labels => Object.fromEntries(labels.map(label => [label, zeros(slots)]));
-  const areaHours = matrix(data.areas), typeHours = matrix(data.types);
-  const byArea = zeros(data.areas), byType = zeros(data.types), byPeriod = zeros(slots);
-  const years = {};
-  for (let year = Number(from.slice(0, 4)); year <= Number(to.slice(0, 4)); year++) {
-    years[year] = 0;
-  }
-  let total = 0;
-  for (const r of data.records) {
-    if (r.date < from || r.date > to || (type && r.type !== type)
-        || (district && r.district !== district)) continue;
-    const n = r.count ?? 1;
-    total += n;
-    byArea[r.district] += n;
-    byType[r.type] += n;
-    byPeriod[r.period] += n;
-    areaHours[r.district][r.period] += n;
-    typeHours[r.type][r.period] += n;
-    years[r.date.slice(0, 4)] += n;
-  }
-  return {total, byArea, byType, byPeriod, areaHours, typeHours, years};
-}
-
-export function reportCSV(summary, filters) {
-  const rows = [['起日', '迄日', '案類', '行政區', '件數', ...periods, unknown]];
-  for (const [area, counts] of Object.entries(summary.areaHours)) {
-    if (filters.district && area !== filters.district) continue;
-    rows.push([filters.from, filters.to, filters.type || '全部', area,
-      summary.byArea[area], ...periods.map(p => counts[p]), counts[unknown]]);
-  }
-  function quote(value) {
-    const text = String(value);
-    const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text;
-    return '"' + safe.replaceAll('"', '""') + '"';
-  }
-  return '\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n');
 }

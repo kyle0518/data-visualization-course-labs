@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="以臺北市六份歷史資料，按行政區、日期和案類檢視案件分布與時段，匯出彙整報表。">
+  <meta name="description" content="以臺北市六份歷史資料，按行政區、期間和案類檢視案件分布，匯出彙整報表。">
   <title>臺北市案件分布｜歷史資料探索</title>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="main.js"></script>
@@ -12,59 +12,102 @@
   <main>
     <header>
       <div>
-        <p class="eyebrow">TAIPEI · OPEN DATA</p>
+        <p class="eyebrow"><span aria-hidden="true"></span> TAIPEI　/　歷史資料圖集</p>
         <h1>臺北市案件分布</h1>
         <p class="muted" id="coverage">歷史資料探索</p>
       </div>
-      <button id="export" disabled>下載分區報表 CSV</button>
+      <div class="tools">
+        <a href="#notes">如何解讀</a>
+        <button id="export" disabled>
+          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.7" fill="none">
+            <path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/>
+          </svg>下載分區報表 CSV
+        </button>
+      </div>
     </header>
     <noscript>請啟用 JavaScript，並透過本機 HTTP 伺服器開啟本頁。</noscript>
-    <p id="loading" role="status">正在讀取六份資料與行政區界…</p>
+    <p id="loading" role="status">正在讀取歷史件數與行政區界…</p>
+    <button id="retry" hidden>重新載入資料</button>
     <div id="app" hidden>
+      <p class="release-note" id="release" hidden>同月、同區、同案類至少 5 件才列入公開月報。圖表與 CSV 只加總公開值，「—」代表未達門檻或無資料。</p>
       <fieldset id="filters">
         <legend class="sr-only">篩選案件</legend>
         <label>快速選年<select id="selectYearButton"><option value="">全部年份</option></select></label>
-        <label>起日<input type="date" id="from" required></label>
-        <label>迄日<input type="date" id="to" required></label>
+        <label><span id="fromLabel">起日</span><input type="date" id="from" required></label>
+        <label><span id="toLabel">迄日</span><input type="date" id="to" required></label>
         <label>案類<select id="selectCaseButton"><option value="">全部案類</option></select></label>
         <label>行政區<select id="district"><option value="">全市</option></select></label>
-        <button id="reset" class="outline">重設篩選</button>
+        <button id="reset">重設篩選</button>
       </fieldset>
       <p id="error" role="alert" hidden></p>
       <div id="results">
         <section class="overview" aria-label="篩選摘要" aria-live="polite">
           <div><p id="selection"></p><h2><span id="total"></span> <small>件</small></h2></div>
-          <div><p>件數最多的行政區</p><strong id="topDistrict"></strong></div>
-          <div><p>件數最多的時段</p><strong id="topPeriod"></strong></div>
+          <div><p id="districtMetric">件數最多的行政區</p><strong id="topDistrict"></strong></div>
+          <div><p id="timeMetric">件數最多的時段</p><strong id="topPeriod"></strong></div>
+          <p class="coverage-note" id="overviewNote">歷史件數，非人口犯罪率。<br>各檔涵蓋期間不同，0 件不一定代表沒有發生。</p>
         </section>
-        <p id="empty" hidden>此範圍沒有符合的紀錄。請改變篩選條件或重設篩選。</p>
+        <p id="empty" role="status" hidden><span id="emptyMessage">查無符合條件的紀錄。可以改選地區、案類或放寬日期。</span><button id="clearEmpty">清除全部篩選</button></p>
         <div class="views">
           <section class="panel map-panel">
-            <h2>行政區分布</h2>
-            <p class="muted">點選地圖聚焦行政區，再點一次回到全市。</p>
-            <svg id="map" viewBox="0 0 440 540" aria-label="臺北市各行政區案件數"></svg>
-            <div class="scale"><span>0 件</span><i></i><span id="mapMax"></span></div>
-            <p id="mapHint" class="muted" aria-live="polite"></p>
+            <div class="panel-title">
+              <h2>行政區分布</h2>
+              <button id="clearArea" class="link" hidden>回到全市</button>
+            </div>
+            <p class="muted" id="mapScope"></p>
+            <div class="map-body">
+              <div class="atlas">
+                <svg id="map" viewBox="0 0 440 540" role="group" aria-label="臺北市十二行政區，按 Enter 或空白鍵選取"></svg>
+                <div class="north" aria-hidden="true">N<span>↑</span></div>
+              </div>
+              <div id="areaRanking" class="ranking" role="group" aria-label="各行政區比較，點選以篩選"></div>
+            </div>
+            <div class="legend" id="legend" role="list" aria-label="地圖圖例，單位為件"></div>
+            <div class="map-detail">
+              <strong id="mapHint" aria-live="polite"></strong>
+              <span>點選區域篩選，再點取消</span>
+            </div>
           </section>
           <div class="stack">
             <section class="panel">
-              <h2>歷年件數</h2>
-              <p class="muted">點選年份查看該年。僅計入篩選期間，首尾年可能不完整。</p>
+              <div class="panel-title">
+                <h2 id="trendLabel">歷年件數</h2>
+                <button class="link" id="zoomOut" hidden>全部年份</button>
+              </div>
+              <p class="muted" id="trendNote"></p>
               <div id="trend" class="trend"></div>
+              <div id="monthTrend" class="trend" hidden></div>
+              <p id="trendSummary"></p>
+              <small class="scroll-tip">左右滑動查看完整時間軸</small>
             </section>
             <section class="panel">
-              <h2>案類組成</h2>
-              <p class="muted">點選案類以篩選，再點一次取消。</p>
-              <div id="barchart"></div>
+              <div class="panel-title">
+                <h2>案類比較</h2>
+                <button class="link" id="clearType" hidden>所有案類</button>
+              </div>
+              <p class="muted" id="typeScope"></p>
+              <div id="barchart" class="ranking"></div>
             </section>
           </div>
         </div>
-        <section class="panel">
-          <h2>一天中的時段</h2>
-          <p class="muted" id="timeNote"></p>
-          <div class="table-wrap" tabindex="0" aria-label="時段折線圖，可左右捲動">
-            <svg id="linechart" viewBox="0 0 960 158" role="img" aria-label="各時段件數，詳細數值見下方統計表"></svg>
+        <section id="monthlyPanel" class="panel" hidden>
+          <h2>月份分布</h2>
+          <p class="muted">每格只加總已公開件數。點月份縮小範圍，色階依畫面最大值調整。<span class="scroll-tip">左右滑動查看各月。</span></p>
+          <div class="table-wrap" tabindex="0" aria-label="左右捲動查看各月">
+            <table id="calendar"><caption class="sr-only">依年份和月份列出已公開件數</caption></table>
           </div>
+        </section>
+        <section class="panel time-panel" id="timePanel" hidden>
+          <div class="panel-title">
+            <h2>一天中的時段</h2>
+            <button class="link" id="clearPeriod" hidden>取消標記</button>
+          </div>
+          <p class="muted" id="timeNote"></p>
+          <p id="periodDetail" aria-live="polite"></p>
+          <div class="table-wrap" tabindex="0" aria-label="時段折線圖，可左右捲動">
+            <svg id="linechart" viewBox="0 0 960 176" role="group" aria-label="選擇時段並標記下方統計表"></svg>
+          </div>
+          <p class="muted chart-help">點折線圖或欄名同步標記時段，不會改變篩選或匯出件數。點列名可切換區域與案類。各表色階獨立。</p>
           <div class="table-wrap" tabindex="0" aria-label="左右捲動查看完整時段">
             <table id="heatmapDP"><caption>行政區 × 時段（件）</caption></table>
             <table id="heatmapCP"><caption>案類 × 時段（件）</caption></table>
@@ -72,11 +115,11 @@
         </section>
       </div>
     </div>
-    <footer>
+    <footer id="notes">
       <h2>如何解讀</h2>
-      <p>這是六份歷史檔案的案件筆數，不是即時通報或按人口計算的犯罪率。各案類涵蓋日期不同，顯示 0 件也可能是該期間沒有資料。</p>
+      <p>資料來自<a href="https://data.taipei/dataset?topic=%E6%B2%BB%E5%AE%89">臺北市資料大平臺 · 治安</a>的六份歷史檔案。這裡統計紀錄件數，不是即時通報或人口犯罪率，不能據此推論個人風險。各檔起訖時間不同，不宜將年度差異直接解讀為治安變化。</p>
       <p id="quality"></p>
-      <p>資料來源：<a href="https://data.taipei/dataset?topic=%E6%B2%BB%E5%AE%89">臺北市資料大平臺 · 治安</a>。地圖只顯示分區統計，報表不包含原始地址。</p>
+      <p id="disclosure"></p>
     </footer>
   </main>
 </body>

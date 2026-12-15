@@ -76,3 +76,41 @@ test('all category and district combinations conserve counts across every view',
     }
   }
 });
+
+test('local monthly detail and context comparisons keep separate denominators', () => {
+  const filters = {from: '2018-01-01', to: '2018-12-31', type: '自行車竊盜', district: '大安區'};
+  const view = summarize(data, filters);
+  assert.deepEqual(Object.values(view.months), [1, 3, 2, 4, 10, 3, 3, 7, 8, 5, 9, 4]);
+  assert.equal(sum(view.compareArea), 312);
+  assert.equal(sum(view.compareType), 213);
+  assert.equal(view.compareArea['中山區'], 36);
+  assert.equal(view.compareType['住宅竊盜'], 54);
+  assert.equal(sum(view.months), 59);
+  const selected = summarize(data, {...filters, from: '2018-05-01', to: '2018-05-31'});
+  assert.deepEqual(selected.months, {'2018-05': 10});
+  assert.throws(() => summarize(data, {...filters, from: '2018-02-30'}));
+});
+
+test('legend intervals have neither gaps nor overlap, even for empty selections', async () => {
+  const {countBands} = await import('../aggregate.mjs');
+  for (const max of [0, 1, 2, 3, 4, 5, 6, 21, 1090]) {
+    const bands = countBands(max);
+    assert.equal(bands[0].low, 0);
+    assert.equal(bands[0].high, 0);
+    assert.equal(bands.at(-1).high, max);
+    for (let n = 0; n <= max; n++) {
+      assert.equal(bands.filter(b => b.low <= n && n <= b.high).length, 1);
+    }
+  }
+});
+
+test('public legend has separate no-value and releasable bands', async () => {
+  const {countBands} = await import('../aggregate.mjs');
+  for (const max of [0, 5, 6, 7, 705]) {
+    const bands = countBands(max, 5);
+    assert.equal(bands[0].high, 0);
+    assert.equal(bands.at(-1).high, max);
+    if (max) assert.equal(bands[1].low, 5);
+    assert.ok(bands.every((band, i) => !i || band.low >= 5));
+  }
+});

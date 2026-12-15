@@ -1,17 +1,69 @@
-# Visual-Analysis-Application-for-Criminals-in-Taipei
+# 臺北市案件分布 · Taipei incident explorer
 
-This is a data visualization tool for analyzing crime data in Taipei, Taiwan. The tool is designed to help users explore and understand crime patterns in the city by providing interactive visualizations of crime data.
+Explore six historical Taipei open-data files by date, category and district. The browser renders all views locally and exports **district-level counts only**, not addresses.
 
-## Features
-The Taipei Crime Visualization Tool includes the following features:
+同一組條件會同步更新行政區地圖、歷年件數、案類長條圖、時段折線圖與兩張熱圖。這是歷史資料探索工具，不是即時通報、個人查詢或地區風險評分。
 
-- A map-based visualization of crime data, with the ability to filter by crime type and date range.
-- Interactive charts and graphs for analyzing crime trends over time.
-- Crime statistics and reports for each district in Taipei.
+## 在本機開啟
 
-## Data Sources
-台北資料大平台
-https://data.taipei/dataset?topic=%E6%B2%BB%E5%AE%89
+需要支援 ES modules 的近期瀏覽器，以及 Python 3 或其他靜態 HTTP 伺服器。不需 npm 安裝、API 金鑰或外部圖表服務。在專案根目錄執行：
 
-## Usage
-To use this Tool, use local server to open the index.html file or the live sever extension in VSCode. The tool is free to use and requires no installation or setup.
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+開啟 [http://127.0.0.1:8000](http://127.0.0.1:8000)。請保留六份 CSV 與 `Taipei.json` 的原始檔名。直接雙擊 HTML 可能因瀏覽器限制而無法載入資料。
+
+## 範例：2018 年大安區的自行車竊盜
+
+1. 初始全市資料為 **8,773 件**。選 2018 年，應顯示 **1,703 件**。
+2. 點「自行車竊盜」長條圖，縮小至全市 **312 件**。
+3. 點地圖上的大安區，或用 Tab 聚焦、Enter 或空白鍵選取，結果為 **59 件**。再點同一區可回到全市。
+4. 按「下載分區報表 CSV」。此例會輸出標題列與一筆大安區資料；各時段與未分類合計為 59。
+
+可直接[開啟範例篩選](http://127.0.0.1:8000/?from=2018-01-01&to=2018-12-31&type=自行車竊盜&district=大安區)。網址列會保留有效篩選，可加入書籤；分享本機網址時，對方也必須在相同位置啟動此專案。
+
+| 篩選 / 網址參數 | 格式與預設值 | 行為 |
+| --- | --- | --- |
+| 快速選年 | 預設全部 | 依選取年份填入起訖日期，首尾年限制在資料範圍內。 |
+| `from`、`to` | 西元 `YYYY-MM-DD`；預設 2013-12-19 至 2022-11-27 | 含起日與迄日。日期顛倒或超出範圍會顯示提示並停用下載。 |
+| `type` | 「案類」原文；預設全部 | 可從選單或長條圖選擇。 |
+| `district` | 行政區全名，例如「大安區」；預設全市 | 可從選單或地圖選擇，未選區域會顯示零件。 |
+
+CSV 使用含 BOM 的 UTF-8。欄位為起日、迄日、案類、行政區、件數、12 個兩小時時段及未分類。全市報表每區一列，選定行政區後只匯出該區。沒有符合條件的資料時，畫面會顯示 0 件並停用下載。
+
+## 資料來源與計算限制
+
+原始來源：[臺北市資料大平臺 · 治安](https://data.taipei/dataset?topic=%E6%B2%BB%E5%AE%89)。本專案使用儲存庫內的靜態快照，不會自動更新。各檔的最早和最晚有效日期不表示期間資料完整。
+
+| 案類 | 有效筆數 | 最早日期 | 最晚日期 |
+| --- | ---: | --- | --- |
+| 住宅竊盜 | 3,494 | 2013-12-19 | 2022-11-15 |
+| 自行車竊盜 | 2,715 | 2015-01-01 | 2022-11-27 |
+| 機車竊盜 | 1,947 | 2018-01-01 | 2022-10-31 |
+| 汽車竊盜 | 559 | 2015-01-04 | 2022-11-25 |
+| 搶奪 | 36 | 2018-02-09 | 2022-07-17 |
+| 強盜 | 22 | 2018-01-30 | 2022-05-28 |
+
+- 每筆有效紀錄計一次，不按人口或面積校正。2013 和 2014 年各僅一筆，六類檔案起訖不同，不宜直接把年度落差解讀為治安變化。
+- 原始 8,774 筆中，機車竊盜有一筆日期為 `110420`，不符合民國七碼 `YYYMMDD`。不推測年份或日期，因此排除該筆並顯示排除數量。
+- 發生時段依中點歸入兩小時區段，跨午夜會接續計算，例如 `23~01` 歸入 `00–02`。日期仍以原始紀錄為準。`00-002` 和 `04~60` 兩筆的時段無法判讀，保留在件數與「未分類」欄。
+- 行政區取自原始地點中的區名，區界取自 [Taipei.json](Taipei.json)。瀏覽器會讀取原始 CSV；只在彙整結果和下載檔移除地址，並非存取限制。不要把靜態伺服器當作保護敏感原始檔案的機制。
+
+## 驗證與貢獻
+
+資料測試只需 Node.js 22 以上：
+
+```sh
+node --test tests/data.test.mjs
+```
+
+進階介面測試使用 Python Playwright，自行在本機啟動伺服器，驗證桌機與手機尺寸的篩選、鍵盤選區、重新整理、CSV、空集合和載入失敗：
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 tests/browser_smoke.py
+```
+
+已安裝 Chromium 時可用 `CHROMIUM_PATH` 指定執行檔。若要擴充資料，先更新 [data.mjs](data.mjs) 的檔名清單，確認欄位有「發生日期、案類、發生地點、發生時段」。提交變更時請附來源與涵蓋日期，並以獨立統計更新測試基準；每個篩選組合的分類、分區、年份及時段加總都應與畫面總件數一致。
